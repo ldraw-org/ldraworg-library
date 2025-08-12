@@ -2,6 +2,10 @@
 
 namespace App\Livewire\Tables;
 
+use Filament\Actions\Contracts\HasActions;
+use Filament\Actions\Concerns\InteractsWithActions;
+use Filament\Actions\Action;
+use Filament\Support\Enums\Width;
 use App\Enums\LibraryIcon;
 use App\Enums\License;
 use App\Enums\PartCategory;
@@ -11,8 +15,6 @@ use App\Enums\PartType;
 use App\Enums\PartTypeQualifier;
 use App\Models\Part\Part;
 use App\Models\User;
-use Filament\Support\Enums\MaxWidth;
-use Filament\Tables\Actions\Action;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\QueryBuilder;
 use Filament\Tables\Filters\QueryBuilder\Constraints\BooleanConstraint;
@@ -30,10 +32,14 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Livewire\Attributes\Url;
 
-class PartListTable extends BasicTable
+class PartListTable extends BasicTable implements HasActions
 {
+    use InteractsWithActions;
     #[Url]
     public $tableSearch = '';
+
+//    #[Url]
+//    public ?array $tableFilters = null;
 
     public function table(Table $table): Table
     {
@@ -41,7 +47,7 @@ class PartListTable extends BasicTable
             ->query(Part::with('votes', 'official_part', 'unofficial_part'))
             ->emptyState(view('tables.empty', ['none' => 'None']))
             ->columns(PartTable::columns())
-            ->actions(PartTable::actions())
+            ->recordActions(PartTable::actions())
             ->persistFiltersInSession()
             ->filters($this->filters(), layout: FiltersLayout::Modal)
             ->searchable()
@@ -52,7 +58,7 @@ class PartListTable extends BasicTable
                     ->labeledFrom('md')
                     ->slideOver()
             )
-            ->filtersFormWidth(MaxWidth::FourExtraLarge)
+            ->filtersFormWidth(Width::FourExtraLarge)
             ->recordUrl(fn (Part $p) => route('parts.show', ['part' => $p]));
     }
 
@@ -128,6 +134,12 @@ class PartListTable extends BasicTable
                         ->label('Alias/Physical Colour/Flex Section')
                         ->options(PartTypeQualifier::options())
                         ->multiple(),
+                    RelationshipConstraint::make('release')
+                        ->selectable(
+                            IsRelatedToOperator::make()
+                                ->titleAttribute('name')
+                                ->multiple(),
+                        ),
                     SelectConstraint::make('category')
                         ->options(PartCategory::options())
                         ->icon(LibraryIcon::CategoryConstraint->value)
