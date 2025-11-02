@@ -12,8 +12,8 @@ class LibraryApprovedLicense implements Check
 {
     public function check(ParsedPartCollection $part, Closure $message): void
     {
-        if ($part->license() != License::CC_BY_4) {
-            $message(error: PartError::LicenseNotLibraryApproved, value: $part->license()->value);
+        if (is_null($part->license())) {
+            $message(error: PartError::LicenseNotLibraryApproved);
         }
     }
 }
