@@ -20,14 +20,7 @@ class NotReleaseable extends Component
     public function __construct(public Part $part) {
         $this->messages = $part
             ->check_messages
-            ->map(fn (CheckMessage $m) => [
-                'checkType' => $m->checkType->value,
-                'error' => $m->error->value,
-                'message' => $m->message(),
-                'lineNumber' => $m->lineNumber,
-                'text' => $m->text,
-            ])
-            ->groupBy(['checkType', 'error']);
+            ->arrayByType();
     }
 
     protected function makeMessageArray(Part $part): array
