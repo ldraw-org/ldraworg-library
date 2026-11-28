@@ -110,6 +110,30 @@ it('hides the move button on official parts outside the parts folder', function 
         ->assertActionHidden('editNumber');
 });
 
+it('refuses new names that submit would refuse', function (string $newname) {
+    $part = Part::factory()->unofficial()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
+
+    Livewire::test(Show::class, ['part' => $part])
+        ->callAction('editNumber', data: ['newname' => $newname])
+        ->assertHasActionErrors(['newname']);
+
+    expect($part->fresh()->filename)->toBe('parts/3001.dat');
+})->with([
+    'space' => ['30 02'],
+    'other character' => ['3002+'],
+    'folder separator' => ['s\\3001s01'],
+]);
+
+it('lowercases the new name', function () {
+    $part = Part::factory()->unofficial()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
+
+    Livewire::test(Show::class, ['part' => $part])
+        ->callAction('editNumber', data: ['newname' => '3002A.DAT'])
+        ->assertHasNoActionErrors();
+
+    expect($part->fresh()->filename)->toBe('parts/3002a.dat');
+});
+
 it('shows a refused move as a form error', function () {
     $part = Part::factory()->official()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
     Part::factory()->official()->create(['filename' => 'parts/3002.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);

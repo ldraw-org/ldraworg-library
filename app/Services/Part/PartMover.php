@@ -9,8 +9,11 @@ use App\Jobs\FinalizeParts;
 use App\Jobs\UpdateZip;
 use App\Models\Part\Part;
 use App\Models\User;
+use App\Services\Check\Enums\PartError;
+use App\Services\Check\PartChecks\LibraryApprovedName;
 use App\Services\Parser\ParsedPartCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Throwable;
 
 class PartMover
@@ -23,11 +26,11 @@ class PartMover
     }
 
     /**
-     * The full filename a part would be moved to, e.g. "parts/3002.dat" for "3002" or "3002.dat".
+     * The full, lowercased filename a part would be moved to, e.g. "parts/3002.dat" for "3002" or "3002.DAT".
      */
     public function targetFilename(PartType $type, string $newName): string
     {
-        return $type->folder() . '/' . pathinfo(basename($newName), PATHINFO_FILENAME) . $type->extension();
+        return $type->folder() . '/' . Str::lower(pathinfo(basename($newName), PATHINFO_FILENAME)) . $type->extension();
     }
 
     /**
@@ -35,6 +38,12 @@ class PartMover
      */
     public function moveError(Part $part, string $targetFilename): ?string
     {
+        // Submit's name rule, without the folder separator a Name: line may contain
+        $name = basename($targetFilename);
+        if (str_contains($name, '\\') || !preg_match(LibraryApprovedName::PATTERN, $name)) {
+            return PartError::PartNameInvalid->description();
+        }
+
         if ($part->isUnofficial()) {
             if ($this->unofficialPartExists($targetFilename)) {
                 return "An unofficial part named {$targetFilename} already exists";
