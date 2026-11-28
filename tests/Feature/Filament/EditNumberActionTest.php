@@ -53,6 +53,13 @@ it('submits and zips only the moved to part when an official part is moved onto 
         ->and(PartEvent::where('part_id', $stub->id)->exists())->toBeTrue();
 });
 
+it('hides the move button on an unofficial fix of an official part', function () {
+    $official = Part::factory()->official()->withFix()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
+
+    Livewire::test(Show::class, ['part' => $official->unofficial_part])
+        ->assertActionHidden('editNumber');
+});
+
 it('shows a refused move as a form error', function () {
     $part = Part::factory()->official()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
     Part::factory()->official()->create(['filename' => 'parts/3002.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
