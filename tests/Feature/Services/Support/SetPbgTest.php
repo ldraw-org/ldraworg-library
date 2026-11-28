@@ -124,6 +124,20 @@ it('prefers the linked part sharing the Rebrickable number, then the first linke
     ]);
 });
 
+it('uses the mapped LDraw part when it links to another Rebrickable part mapped to it', function () {
+    $set = pbgSet();
+    $linked = pbgRebrickablePart('970c05pat03', ['ldraw' => ['21019bp05']]);
+    pbgLdrawPart('21019bp05', $linked);
+    pbgLdrawPart('970c22pat03');
+    pbgAttach($set, pbgRebrickablePart('970c22pat03', ['ldraw' => ['21019bp05']]), 4, 2);
+    pbgAttach($set, $linked, 4, 1);
+
+    $generator = app(SetPbg::class);
+
+    expect(pbgItems($generator->pbg('1234-1')))->toBe(['21019bp05.dat: [color=4][count=3]']);
+    expect($generator->messages->isEmpty())->toBeTrue();
+});
+
 it('falls back to an unlinked LDraw part with the same number', function () {
     $set = pbgSet();
     pbgLdrawPart('3002');

@@ -62,6 +62,9 @@ class SetPbg
             'filename',
             $setParts->pluck('number')
                 ->concat($printOfNumbers)
+                ->concat($setParts->pluck('ldraw')->flatten())
+                ->concat($printParents->pluck('ldraw')->flatten())
+                ->filter()
                 ->unique()
                 ->map(fn (string $number) => $this->buildFilename($number))
         )->pluck('filename')->flip();
@@ -96,12 +99,14 @@ class SetPbg
             }
         }
 
-        $filename = $this->bestFilename($part->number, $part->parts, $knownFilenames);
+        $filename = $this->bestFilename($part->number, $part->parts, $part->ldraw ?? [], $knownFilenames);
 
         if ($filename === null && $part->print_of !== null) {
+            $printParent = $printParents->get($part->print_of);
             $filename = $this->bestFilename(
                 $part->print_of,
-                $printParents->get($part->print_of)->parts ?? collect(),
+                $printParent->parts ?? collect(),
+                $printParent->ldraw ?? [],
                 $knownFilenames
             );
 
@@ -117,9 +122,14 @@ class SetPbg
     }
 
     /**
-     * A Rebrickable part can be linked to several LDraw parts, so prefer the one sharing its number
+     * A Rebrickable part can be linked to several LDraw parts, so prefer the one sharing its number.
+     *
+     * An LDraw part links to only one of the Rebrickable parts mapped to it, so an unlinked part
+     * falls back to the LDraw parts its mapping names before one with the same number.
+     *
+     * @param array<int, string> $mappedNumbers the LDraw numbers Rebrickable maps the part to
      */
-    protected function bestFilename(string $number, Collection $linkedParts, Collection $knownFilenames): ?string
+    protected function bestFilename(string $number, Collection $linkedParts, array $mappedNumbers, Collection $knownFilenames): ?string
     {
         $exact = $this->buildFilename($number);
         $linked = $linkedParts->pluck('filename')->sort();
@@ -128,7 +138,12 @@ class SetPbg
             return $exact;
         }
 
-        return $linked->first() ?? ($knownFilenames->has($exact) ? $exact : null);
+        $mapped = collect($mappedNumbers)
+            ->map(fn (string $number) => $this->buildFilename($number))
+            ->filter(fn (string $filename) => $knownFilenames->has($filename))
+            ->sort();
+
+        return $linked->first() ?? $mapped->first() ?? ($knownFilenames->has($exact) ? $exact : null);
     }
 
     /**
