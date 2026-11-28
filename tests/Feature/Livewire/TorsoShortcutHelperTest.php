@@ -38,8 +38,9 @@ it('does not error when the torso is cleared', function () {
 it('rebuilds the part fields, name and description and clears part choices when the template changes', function () {
     $partFactory = fn (array $attributes): Part => Part::factory()->official()->createQuietly($attributes + ['type' => PartType::Part]);
     $hand = $partFactory(['filename' => 'parts/3820.dat', 'description' => 'Minifig Hand', 'category' => PartCategory::MinifigHand]);
-    $otherTemplate = $partFactory(['filename' => 'parts/16360.dat', 'description' => 'Minifig Torso Assembly Short Arms', 'category' => PartCategory::MinifigUpper]);
-    $otherTemplate->body->forceFill(['body' => '1 16 -15 8 0 1 0 0 0 1 0 0 0 1 3820.dat'])->save();
+    $otherTemplate = Part::factory()->official()->withBody('1 16 -15 8 0 1 0 0 0 1 0 0 0 1 3820.dat')->createQuietly([
+        'filename' => 'parts/16360.dat', 'description' => 'Minifig Torso Assembly Short Arms', 'category' => PartCategory::MinifigUpper, 'type' => PartType::Part,
+    ]);
     $otherTemplate->subparts()->attach($hand->id);
 
     Livewire::test(TorsoShortcutHelper::class)

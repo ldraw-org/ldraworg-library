@@ -96,11 +96,12 @@ function omrModelFile(string $filename = '6399-1 - Airport Shuttle.mpd', string 
  * An official torso shortcut template (76382.dat) using a 973 torso and an arm (3818.dat) with one official pattern,
  * plus the official torso 973p01.dat to make a shortcut for.
  *
+ * @param ?string $templateBody replaces the template's default body
  * @return array{template: Part, torso: Part, arm: Part, armPattern: Part}
  */
-function torsoShortcutParts(): array
+function torsoShortcutParts(?string $templateBody = null): array
 {
-    $official = fn (string $filename, string $description, PartCategory $category): Part => Part::factory()->official()->createQuietly([
+    $official = fn (string $filename, string $description, PartCategory $category, string $body = '0 body text'): Part => Part::factory()->official()->withBody($body)->createQuietly([
         'filename' => $filename,
         'description' => $description,
         'type' => PartType::Part,
@@ -113,11 +114,10 @@ function torsoShortcutParts(): array
     $armPattern = $official('parts/3818p01.dat', 'Minifig Arm Right with Stripe', PartCategory::MinifigArm);
     $armPattern->forceFill(['base_part_id' => $arm->id, 'is_pattern' => true])->saveQuietly();
 
-    $template = $official('parts/76382.dat', 'Minifig Torso Assembly', PartCategory::MinifigUpper);
-    $template->body->forceFill(['body' => implode("\n", [
+    $template = $official('parts/76382.dat', 'Minifig Torso Assembly', PartCategory::MinifigUpper, $templateBody ?? implode("\n", [
         '1 16 0 0 0 1 0 0 0 1 0 0 0 1 973.dat',
         '1 16 -15 8 0 1 0 0 0 1 0 0 0 1 3818.dat',
-    ])])->save();
+    ]));
     $template->subparts()->attach([$blankTorso->id, $arm->id]);
 
     return compact('template', 'torso', 'arm', 'armPattern');

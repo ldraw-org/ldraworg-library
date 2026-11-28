@@ -15,10 +15,10 @@ it('losslessly optimizes texmap bodies and flags changed official parts as minor
     }
     $uncompressed = uncompressedTexmapPng();
     $alreadyOptimized = app(TexmapOptimizer::class)->optimize($uncompressed);
-    $texmap = fn (string $name, string $png, bool $official): Part => tap(
-        Part::factory()->{$official ? 'official' : 'unofficial'}()->create(['type' => PartType::PartTexmap, 'filename' => "parts/textures/{$name}.png"]),
-        fn (Part $part) => $part->setBody(base64_encode($png))
-    );
+    $texmap = fn (string $name, string $png, bool $official): Part => Part::factory()
+        ->{$official ? 'official' : 'unofficial'}()
+        ->withBody(base64_encode($png))
+        ->create(['type' => PartType::PartTexmap, 'filename' => "parts/textures/{$name}.png"]);
     $official = $texmap('official', $uncompressed, true);
     $unofficial = $texmap('unofficial', $uncompressed, false);
     $unchanged = $texmap('unchanged', $alreadyOptimized, true);

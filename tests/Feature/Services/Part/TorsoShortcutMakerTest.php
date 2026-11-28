@@ -43,8 +43,7 @@ it('parses the template into placed subfiles with the official patterns as varia
 });
 
 it('keeps a template line whose subfile is not in the library', function () {
-    ['template' => $template] = torsoShortcutParts();
-    $template->body->forceFill(['body' => '1 16 0 0 0 1 0 0 0 1 0 0 0 1 99999.dat'])->save();
+    ['template' => $template] = torsoShortcutParts('1 16 0 0 0 1 0 0 0 1 0 0 0 1 99999.dat');
 
     $result = app(TorsoShortcutMaker::class)->template($template);
 

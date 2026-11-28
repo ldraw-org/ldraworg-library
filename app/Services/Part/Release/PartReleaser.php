@@ -130,10 +130,11 @@ class PartReleaser
             'rebrickable_part_id' => $part->rebrickable_part_id,
             'preview' => $part->preview,
         ]);
+        // Before anything saves the part: an official body only changes while its new release is unsaved
+        $officialPart->setBody($part->body);
         $officialPart->setSubparts($part->subparts);
         $officialPart->setKeywords($part->keywords->pluck('keyword')->values()->all());
         $officialPart->setHistory($part->history);
-        $officialPart->setBody($part->body);
         $this->basePartSync->syncBasePart($officialPart);
         $this->generateHeader->updatePartHeader($officialPart);
         $officialPart->save();

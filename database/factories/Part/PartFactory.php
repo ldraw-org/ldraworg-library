@@ -80,8 +80,10 @@ class PartFactory extends Factory
     public function withBody(string $body = '0 body text'): static
     {
         return $this->afterCreating(function (Part $part) use ($body): void {
-            $part->body->body = $body;
-            $part->body->save();
+            // Replace the default body: an official part's body cannot be edited outside a release
+            $part->body->delete();
+            $part->body()->create(['body' => $body]);
+            $part->load('body');
         });
     }
 

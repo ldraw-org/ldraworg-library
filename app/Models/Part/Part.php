@@ -782,6 +782,8 @@ class Part extends Model implements HasMedia
             $this->load('body');
             return;
         }
+        // The body's guard needs this instance, which a release has given its new release
+        $this->body->setRelation('part', $this);
         $this->body->body = $body;
         $this->body->save();
     }
@@ -795,6 +797,7 @@ class Part extends Model implements HasMedia
             $this->load('body');
             return;
         }
+        $this->body->setRelation('part', $this);
         $this->body->body = $body;
         $this->body->saveQuietly();
     }
