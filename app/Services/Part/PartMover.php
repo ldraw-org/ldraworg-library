@@ -31,11 +31,6 @@ class PartMover
      */
     public function moveError(Part $part, string $targetFilename): ?string
     {
-        // A fix carries its filename onto the official part when released, and official filenames never change
-        if ($part->isFix()) {
-            return "{$part->filename} is a fix of an official part and cannot be renamed";
-        }
-
         if ($part->isUnofficial()) {
             return $this->unofficialPartExists($targetFilename)
                 ? "An unofficial part named {$targetFilename} already exists"
@@ -134,6 +129,8 @@ class PartMover
 
         $part->filename = $newPartName;
         $part->save();
+        // A renamed part no longer fixes the official part of its old name
+        $part->official_part?->unofficial_part()->dissociate()->save();
         $official = Part::official()->firstWhere('filename', $newPartName);
         if ($official !== null) {
             $official->unofficial_part()->associate($part);

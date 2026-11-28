@@ -39,7 +39,6 @@ class PartPolicy
     public function move(User $user, Part $part)
     {
         return !$this->settings->tracker_locked &&
-            !$part->isFix() &&
             $user->can(Permission::PartEditNumber) &&
             $user->ca_confirm === true;
     }

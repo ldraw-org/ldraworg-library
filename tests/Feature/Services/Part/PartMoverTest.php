@@ -50,15 +50,34 @@ it('refuses to move an unofficial part onto the name of another unofficial part'
     expect($part->fresh()->filename)->toBe('parts/3001.dat');
 });
 
-it('refuses to rename an unofficial fix of an official part', function () {
+function brickWithFix(string $filename): array
+{
+    $official = brick($filename, official: true);
+    $fix = brick($filename, official: false);
+    $official->unofficial_part()->associate($fix)->save();
+
+    return [$official, $fix];
+}
+
+it('unlinks the official part when its unofficial fix is renamed', function () {
     Queue::fake();
-    $official = Part::factory()->official()->withFix()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
-    $fix = $official->unofficial_part;
+    [$official, $fix] = brickWithFix('parts/3001.dat');
 
-    expect(fn () => app(PartMover::class)->moveUnofficialPart($fix, newName: '3002.dat'))
-        ->toThrow(Exception::class, 'parts/3001.dat is a fix of an official part and cannot be renamed');
+    app(PartMover::class)->moveUnofficialPart($fix, newName: '3002.dat');
 
-    expect($fix->fresh()->filename)->toBe('parts/3001.dat');
+    expect($fix->fresh()->filename)->toBe('parts/3002.dat')
+        ->and($official->fresh())->filename->toBe('parts/3001.dat')->unofficial_part_id->toBeNull();
+});
+
+it('moves the fix link to the official part of the new name when a fix is renamed onto it', function () {
+    Queue::fake();
+    [$oldOfficial, $fix] = brickWithFix('parts/3001.dat');
+    $newOfficial = brick('parts/3002.dat', official: true);
+
+    app(PartMover::class)->moveUnofficialPart($fix, newName: '3002.dat');
+
+    expect($oldOfficial->fresh()->unofficial_part_id)->toBeNull()
+        ->and($newOfficial->fresh()->unofficial_part_id)->toBe($fix->id);
 });
 
 it('links the official part of the new name when an unofficial part is moved onto it', function () {
