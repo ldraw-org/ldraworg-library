@@ -4,6 +4,7 @@ namespace App\Services\Support;
 
 use App\Models\Part\Part;
 use App\Models\Part\PartRelease;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -22,7 +23,7 @@ class ZipFiles
         $name = basename($part->filename, '.dat').'.zip';
         $zipPath = $scratch->path($name);
 
-        $zip = new ZipArchive;
+        $zip = new ZipArchive();
         $zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
 
         $query = $part->isUnofficial()
@@ -43,7 +44,7 @@ class ZipFiles
     public function unofficialZip(?Part $part = null, ?string $oldfilename = null): void
     {
         $scratch = $this->newScratch();
-        $zip = new ZipArchive;
+        $zip = new ZipArchive();
 
         if (Storage::exists('library/unofficial/ldrawunf.zip')) {
             $zip->open(Storage::path('library/unofficial/ldrawunf.zip'));
@@ -81,10 +82,10 @@ class ZipFiles
         $root = 'ldraw/';
         $scratch = $this->newScratch();
 
-        $updateZip = new ZipArchive;
+        $updateZip = new ZipArchive();
         $updateZip->open("{$path}/lcad{$release->short}.zip", ZipArchive::CREATE | ZipArchive::OVERWRITE);
 
-        $completeZip = new ZipArchive;
+        $completeZip = new ZipArchive();
         $completeZip->open("{$path}/complete.zip", ZipArchive::CREATE | ZipArchive::OVERWRITE);
 
         foreach (Storage::allFiles('library/official') as $file) {
@@ -118,7 +119,9 @@ class ZipFiles
         $completeZip->addFile($notePath, $noteFile);
         $updateZip->addFile($notePath, $noteFile);
 
-        Part::with('body')
+        // Each part's release dates its zip entry. Eager loaded without its default media, as a lazy
+        // load per part hydrated every view image of the release and exhausted a 512M worker.
+        Part::with(['body', 'release' => fn (BelongsTo $query) => $query->without('media')])
             ->select(['id', 'created_at', 'type', 'filename', 'header', 'part_release_id'])
             ->official()
             ->orderBy('filename')
