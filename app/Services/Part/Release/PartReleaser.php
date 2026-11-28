@@ -117,7 +117,6 @@ class PartReleaser
         $officialPart = $part->official_part;
         $officialPart->fill([
             'description' => $part->description,
-            'filename' => $part->filename,
             'user_id' => $part->user_id,
             'type' => $part->type,
             'type_qualifier' => $part->type_qualifier,

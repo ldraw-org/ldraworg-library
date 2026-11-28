@@ -347,6 +347,25 @@ class Part extends Model implements HasMedia
         $query->whereNotIn('category', [PartCategory::Obsolete, PartCategory::Moved]);
     }
 
+    /**
+     * Official filenames are permanent: models in the wild reference them.
+     * A new official name only arises from a "~Moved to" part plus a new unofficial part.
+     */
+    protected function filename(): Attribute
+    {
+        return Attribute::make(
+            set: function (string $value): string {
+                $wasOfficial = $this->exists
+                    && ($this->isOfficial() || $this->getRawOriginal('part_release_id') !== null);
+                if ($wasOfficial && $value !== $this->getRawOriginal('filename')) {
+                    throw new \LogicException("The filename of official part {$this->getRawOriginal('filename')} cannot be changed");
+                }
+
+                return $value;
+            }
+        );
+    }
+
     protected function metaName(): Attribute
     {
         return Attribute::make(
