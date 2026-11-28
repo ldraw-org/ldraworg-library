@@ -24,7 +24,6 @@ class EditNumberAction extends EditAction
         $this->label('Renumber/Move')
             ->modalHeading('Move/Renumber Part')
             ->successNotificationTitle('Renumber/Move Successful')
-            ->failureNotificationTitle('No rename specified')
             ->visible(fn (?Part $record) => Auth::user()?->can('move', $record))
             ->schema(fn (?Part $record) => $this->getRenumberFormSchema($record))
             ->using(fn (array $data, PartMover $mover) => $this->handleMove($data, $mover));
