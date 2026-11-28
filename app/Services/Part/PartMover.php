@@ -18,7 +18,43 @@ class PartMover
     ) {
     }
 
-    public function moveOfficialPart(Part $part, string $newName, User $actor): Part
+    /**
+     * The full filename a part would be moved to, e.g. "parts/3002.dat" for "3002" or "3002.dat".
+     */
+    public function targetFilename(PartType $type, string $newName): string
+    {
+        return $type->folder() . '/' . pathinfo(basename($newName), PATHINFO_FILENAME) . $type->extension();
+    }
+
+    /**
+     * Why the part cannot be moved to the target filename, or null when it can.
+     */
+    public function moveError(Part $part, string $targetFilename): ?string
+    {
+        if ($part->isUnofficial()) {
+            return $this->unofficialPartExists($targetFilename)
+                ? "An unofficial part named {$targetFilename} already exists"
+                : null;
+        }
+
+        if ($this->unofficialPartExists($part->filename)) {
+            return "An unofficial part named {$part->filename} already exists";
+        }
+
+        if (Part::official()->where('filename', $targetFilename)->exists()) {
+            return "An official part named {$targetFilename} already exists";
+        }
+
+        return null;
+    }
+
+    /**
+     * Moves an official part by replacing it with a "~Moved to" part that references the new name.
+     * The part at the new name is an existing unofficial part, or else a new copy of the official part.
+     *
+     * @return PartCollection the new unofficial parts: the copy (if one was made), then the moved to part
+     */
+    public function moveOfficialPart(Part $part, string $newName, User $actor): PartCollection
     {
         if ($part->isUnofficial()) {
             throw new \Exception("Part {$part->id} is Unofficial");
@@ -28,30 +64,27 @@ class PartMover
             throw new \Exception("Parts not in parts folder do not get moved but obsoleted");
         }
 
-        $newPartName = $part->type->folder() . "/" . pathinfo($newName, PATHINFO_FILENAME) . $part->type->extension();
+        $newPartName = $this->targetFilename($part->type, $newName);
 
-        // Any part counts: Writer would attach the copy to an official part of this name as its fix
-        if (Part::where('filename', $newPartName)->exists()) {
-            throw new \Exception("Part of name {$newPartName} already exists");
+        $error = $this->moveError($part, $newPartName);
+        if ($error !== null) {
+            throw new \Exception($error);
         }
 
-        if ($this->unofficialPartExists($part->filename)) {
-            throw new \Exception("A fix for Part {$part->id} already exists");
+        $newParts = new PartCollection();
+        $upart = Part::unofficial()->firstWhere('filename', $newPartName);
+        if ($upart === null) {
+            $upart = $this->copyOfficialToUnofficialPart($part, $newPartName);
+            $upart->history()->create([
+                'user_id' => $actor->id,
+                'comment' => 'Moved from ' . $part->meta_name,
+            ]);
+            $newParts->push($upart);
         }
+        $newParts->push($this->addMovedTo($part, $upart, $actor));
+        $this->finalizer->handle($newParts);
 
-        $upart = $this->copyOfficialToUnofficialPart($part, $newPartName);
-        $upart->history()->create([
-            'part_id' => $upart->id,
-            'user_id' => $actor->id,
-            'comment' => 'Moved from ' . $part->meta_name,
-        ]);
-        $this->updatePartReferences($upart, $part->meta_name);
-        $mpart = $this->addMovedTo($part, $upart, $actor);
-        $this->finalizer->handle(new PartCollection([$upart, $mpart]));
-        $part->unofficial_part()->associate($mpart);
-        $part->save();
-
-        return $upart;
+        return $newParts;
     }
 
     public function moveUnofficialPart(Part $part, ?PartType $newType = null, string $newName = ''): Part
@@ -73,15 +106,11 @@ class PartMover
 
         $oldMetaName = $part->meta_name;
 
-        if ($newName === '') {
-            $newPartName = basename($part->filename);
-        } else {
-            $newPartName = pathinfo($newName, PATHINFO_FILENAME);
-        }
-        $newPartName = $newPartType->folder() . "/" . $newPartName . $newPartType->extension();
+        $newPartName = $this->targetFilename($newPartType, $newName === '' ? $part->filename : $newName);
 
-        if ($this->unofficialPartExists($newPartName)) {
-            throw new \Exception("Part of name {$newPartName} already exists");
+        $error = $this->moveError($part, $newPartName);
+        if ($error !== null) {
+            throw new \Exception($error);
         }
 
         if ($part->isTexmap()) {
@@ -100,6 +129,11 @@ class PartMover
 
         $part->filename = $newPartName;
         $part->save();
+        $official = Part::official()->firstWhere('filename', $newPartName);
+        if ($official !== null) {
+            $official->unofficial_part()->associate($part);
+            $official->save();
+        }
         $this->updatePartReferences($part, $oldMetaName);
         $this->finalizer->handle(new PartCollection([$part]));
 

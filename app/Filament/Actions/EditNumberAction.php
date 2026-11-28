@@ -2,7 +2,6 @@
 
 namespace App\Filament\Actions;
 
-use App\Enums\PartCategory;
 use App\Events\PartSubmitted;
 use App\Jobs\UpdateZip;
 use App\Services\Part\PartMover;
@@ -28,7 +27,7 @@ class EditNumberAction extends EditAction
             ->failureNotificationTitle('No rename specified')
             ->visible(fn (?Part $record) => Auth::user()?->can('move', $record))
             ->schema(fn (?Part $record) => $this->getRenumberFormSchema($record))
-            ->using(fn (array $data, EditAction $action, PartMover $mover) => $this->handleMove($data, $action, $mover));
+            ->using(fn (array $data, PartMover $mover) => $this->handleMove($data, $mover));
     }
 
     protected function getRenumberFormSchema(Part $part): array
@@ -56,65 +55,52 @@ class EditNumberAction extends EditAction
                 ->label($part->isUnofficial() ? 'New Name' : 'Move to')
                 ->helperText($part->isUnofficial() ? 'Exclude the folder from the name' : '')
                 ->rules([
-                    fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get, $part) {
-                        $type = PartType::tryFrom($get('type')) ?? $part->type;
-                        $input = filled($value) ? $value : $part->filename;
+                    fn (Get $get, PartMover $mover): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get, $part, $mover) {
+                        $type = PartType::tryFrom($get('type') ?? '') ?? $part->type;
+                        $targetFilename = $this->targetFilename($mover, $part, $type, $value);
 
-                        $sanitizedName = pathinfo(basename($input), PATHINFO_FILENAME);
-
-                        if (blank($sanitizedName)) {
-                            $sanitizedName = pathinfo(basename($part->filename), PATHINFO_FILENAME);
-                        }
-
-                        $finalFilename = "{$sanitizedName}.{$type->format()}";
-
-                        $isActuallyChanging = ($type->value !== $part->type->value) ||
-                            ("{$sanitizedName}.{$type->format()}" !== basename($part->filename));
-                        if (!$isActuallyChanging) {
+                        if ($targetFilename === $part->filename) {
                             $fail('No change detected.');
+                            return;
                         }
-                        if (Part::where('filename', $finalFilename)->exists()) {
-                            $fail('A part of this name already exists,');
+
+                        $error = $mover->moveError($part, $targetFilename);
+                        if ($error !== null) {
+                            $fail($error);
                         }
                     }
                 ]),
             ];
     }
 
-    protected function handleMove(array $data, EditAction $action, PartMover $mover): void
+    /**
+     * The full filename the part moves to; a blank new name keeps the current name.
+     */
+    protected function targetFilename(PartMover $mover, Part $part, PartType $type, mixed $newName): string
+    {
+        $name = pathinfo(basename((string) $newName), PATHINFO_FILENAME);
+
+        return $mover->targetFilename($type, blank($name) ? $part->filename : $name);
+    }
+
+    protected function handleMove(array $data, PartMover $mover): void
     {
         /** @var Part $part */
         $part = $this->getRecord();
-        $type = PartType::tryFrom($data['type'] ?? null) ?? $part->type;
-
-        $input = filled($data['newname']) ? $data['newname'] : $part->filename;
-
-        $sanitizedName = pathinfo(basename($input), PATHINFO_FILENAME);
-        if (blank($sanitizedName)) {
-            $sanitizedName = pathinfo(basename($part->filename), PATHINFO_FILENAME);
-        }
-
-        $finalFilename = "{$sanitizedName}.{$type->format()}";
-
-        $isActuallyChanging = ($type->value !== $part->type->value) ||
-            ("{$sanitizedName}.{$type->format()}" !== basename($part->filename));
-
-        if (!$isActuallyChanging) {
-            $action->cancel();
-        }
+        $type = PartType::tryFrom($data['type'] ?? '') ?? $part->type;
+        $targetFilename = $this->targetFilename($mover, $part, $type, $data['newname'] ?? null);
 
         if ($part->isUnofficial()) {
             $oldname = $part->filename;
-            $mover->moveUnofficialPart($part, $type, $finalFilename);
+            $mover->moveUnofficialPart($part, $type, $targetFilename);
             PartRenamed::dispatch($part, Auth::user(), $oldname, $part->filename);
             UpdateZip::dispatch($part, $oldname);
         } else {
-            $upart = $mover->moveOfficialPart($part, $finalFilename, Auth::user());
-            PartSubmitted::dispatch($upart, Auth::user());
-            UpdateZip::dispatch($upart);
-            $mpart = $upart->parents()->firstWhere('category', PartCategory::Moved);
-            PartSubmitted::dispatch($mpart, Auth::user());
-            UpdateZip::dispatch($mpart);
+            $mover->moveOfficialPart($part, $targetFilename, Auth::user())
+                ->each(function (Part $newPart): void {
+                    PartSubmitted::dispatch($newPart, Auth::user());
+                    UpdateZip::dispatch($newPart);
+                });
         }
     }
 }

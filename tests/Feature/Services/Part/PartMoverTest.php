@@ -32,13 +32,78 @@ it('updates the description and header of the moved part that points at a rename
         ->body->body->toContain('5678.dat');
 });
 
-it('refuses to move an official part onto the name of another official part', function () {
+function brick(string $filename, bool $official): Part
+{
+    $factory = $official ? Part::factory()->official() : Part::factory()->unofficial();
+
+    return $factory->create(['filename' => $filename, 'type' => PartType::Part, 'category' => PartCategory::Brick]);
+}
+
+it('refuses to move an unofficial part onto the name of another unofficial part', function () {
     Queue::fake();
-    $part = Part::factory()->official()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
-    $other = Part::factory()->official()->create(['filename' => 'parts/3002.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
+    $part = brick('parts/3001.dat', official: false);
+    brick('parts/3002.dat', official: false);
+
+    expect(fn () => app(PartMover::class)->moveUnofficialPart($part, newName: '3002.dat'))
+        ->toThrow(Exception::class, 'An unofficial part named parts/3002.dat already exists');
+
+    expect($part->fresh()->filename)->toBe('parts/3001.dat');
+});
+
+it('links the official part of the new name when an unofficial part is moved onto it', function () {
+    Queue::fake();
+    $part = brick('parts/3001.dat', official: false);
+    $official = brick('parts/3002.dat', official: true);
+
+    app(PartMover::class)->moveUnofficialPart($part, newName: '3002.dat');
+
+    expect($part->fresh()->filename)->toBe('parts/3002.dat')
+        ->and($official->fresh()->unofficial_part_id)->toBe($part->id);
+});
+
+it('replaces a moved official part with a moved to part that references a new copy', function () {
+    Queue::fake();
+    $part = brick('parts/3001.dat', official: true);
+
+    $newParts = app(PartMover::class)->moveOfficialPart($part, '3002.dat', User::factory()->create());
+
+    [$copy, $movedTo] = $newParts->all();
+    expect($copy)->filename->toBe('parts/3002.dat')->isUnofficial()->toBeTrue()
+        ->and($movedTo)->filename->toBe('parts/3001.dat')->category->toBe(PartCategory::Moved)
+        ->and($movedTo->body->body)->toContain('3002.dat')
+        ->and($part->fresh()->unofficial_part_id)->toBe($movedTo->id);
+});
+
+it('refuses to move an official part that already has an unofficial part of its name', function () {
+    Queue::fake();
+    $part = Part::factory()->official()->withFix()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
 
     expect(fn () => app(PartMover::class)->moveOfficialPart($part, '3002.dat', User::factory()->create()))
-        ->toThrow(Exception::class, 'Part of name parts/3002.dat already exists');
+        ->toThrow(Exception::class, 'An unofficial part named parts/3001.dat already exists');
+
+    expect(Part::unofficial()->count())->toBe(1);
+});
+
+it('points the moved to part at the existing unofficial part of the new name without copying', function () {
+    Queue::fake();
+    $part = brick('parts/3001.dat', official: true);
+    $existing = brick('parts/3002.dat', official: false);
+
+    $newParts = app(PartMover::class)->moveOfficialPart($part, '3002.dat', User::factory()->create());
+
+    expect($newParts)->toHaveCount(1)
+        ->and($newParts->first())->filename->toBe('parts/3001.dat')->category->toBe(PartCategory::Moved)
+        ->and($newParts->first()->subparts->modelKeys())->toBe([$existing->id])
+        ->and(Part::unofficial()->count())->toBe(2);
+});
+
+it('refuses to move an official part onto the name of another official part', function () {
+    Queue::fake();
+    $part = brick('parts/3001.dat', official: true);
+    $other = brick('parts/3002.dat', official: true);
+
+    expect(fn () => app(PartMover::class)->moveOfficialPart($part, '3002.dat', User::factory()->create()))
+        ->toThrow(Exception::class, 'An official part named parts/3002.dat already exists');
 
     expect($other->fresh()->unofficial_part_id)->toBeNull()
         ->and(Part::unofficial()->count())->toBe(0);
