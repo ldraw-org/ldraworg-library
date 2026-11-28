@@ -2,6 +2,7 @@
 
 use App\Enums\PartCategory;
 use App\Enums\PartType;
+use App\Jobs\UpdateZip;
 use App\Models\Part\Part;
 use App\Models\User;
 use App\Services\Part\GenerateHeader;
@@ -30,6 +31,37 @@ it('updates the description and header of the moved part that points at a rename
         ->description->toBe('~Moved to 5678')
         ->header->toContain('0 ~Moved to 5678')
         ->body->body->toContain('5678.dat');
+});
+
+it('adds the parents whose references were renamed to the unofficial zip', function () {
+    Queue::fake();
+    $target = brick('parts/1234.dat', official: false);
+    $parent = Part::factory()->unofficial()->withBody('1 16 0 0 0 1 0 0 0 1 0 0 0 1 1234.dat')->create([
+        'filename' => 'parts/9999.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick,
+    ]);
+    $unrelated = brick('parts/8888.dat', official: false);
+    app(SyncSubparts::class)->loadSubparts($parent, true);
+
+    app(PartMover::class)->moveUnofficialPart($target, newName: '5678.dat');
+
+    Queue::assertPushed(UpdateZip::class, fn (UpdateZip $job) => invade($job)->part->is($parent));
+    Queue::assertNotPushed(UpdateZip::class, fn (UpdateZip $job) => invade($job)->part->is($unrelated));
+});
+
+it('keeps nothing from an official move whose moved to part fails to save', function () {
+    Queue::fake();
+    $part = brick('parts/3001.dat', official: true);
+    Part::creating(function (Part $created): void {
+        if ($created->category === PartCategory::Moved) {
+            throw new RuntimeException('Moved to part failed');
+        }
+    });
+
+    expect(fn () => app(PartMover::class)->moveOfficialPart($part, '3002.dat', User::factory()->create()))
+        ->toThrow(RuntimeException::class, 'Moved to part failed');
+
+    expect(Part::unofficial()->count())->toBe(0)
+        ->and($part->fresh()->unofficial_part_id)->toBeNull();
 });
 
 function brick(string $filename, bool $official): Part

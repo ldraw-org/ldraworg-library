@@ -5,9 +5,13 @@ namespace App\Services\Part;
 use App\Collections\PartCollection;
 use App\Enums\PartCategory;
 use App\Enums\PartType;
+use App\Jobs\FinalizeParts;
+use App\Jobs\UpdateZip;
 use App\Models\Part\Part;
 use App\Models\User;
 use App\Services\Parser\ParsedPartCollection;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class PartMover
 {
@@ -79,18 +83,24 @@ class PartMover
             throw new \Exception($error);
         }
 
-        $newParts = new PartCollection();
-        $upart = Part::unofficial()->firstWhere('filename', $newPartName);
-        if ($upart === null) {
-            $upart = $this->copyOfficialToUnofficialPart($part, $newPartName);
-            $upart->history()->create([
-                'user_id' => $actor->id,
-                'comment' => 'Moved from ' . $part->meta_name,
-            ]);
-            $newParts->push($upart);
-        }
-        $newParts->push($this->addMovedTo($part, $upart, $actor));
-        $this->finalizer->handle($newParts);
+        // Make the copy and its moved to part together, or neither: a copy alone would orphan the new name
+        $newParts = DB::transaction(function () use ($part, $newPartName, $actor): PartCollection {
+            $newParts = new PartCollection();
+            $upart = Part::unofficial()->firstWhere('filename', $newPartName);
+            if ($upart === null) {
+                $upart = $this->copyOfficialToUnofficialPart($part, $newPartName);
+                $upart->history()->create([
+                    'user_id' => $actor->id,
+                    'comment' => 'Moved from ' . $part->meta_name,
+                ]);
+                $newParts->push($upart);
+            }
+            $newParts->push($this->addMovedTo($part, $upart, $actor));
+
+            return $newParts;
+        });
+
+        $this->finalize($newParts);
 
         return $newParts;
     }
@@ -135,19 +145,38 @@ class PartMover
             $part->type = $newPartType;
         }
 
-        $part->filename = $newPartName;
-        $part->save();
-        // A renamed part no longer fixes the official part of its old name
-        $part->official_part?->unofficial_part()->dissociate()->save();
-        $official = Part::official()->firstWhere('filename', $newPartName);
-        if ($official !== null) {
-            $official->unofficial_part()->associate($part);
-            $official->save();
-        }
-        $this->updatePartReferences($part, $oldMetaName);
-        $this->finalizer->handle(new PartCollection([$part]));
+        // Rename, relink and rewrite the parents together, or none of them: parents must match the part's name
+        $changedParents = DB::transaction(function () use ($part, $newPartName, $oldMetaName): PartCollection {
+            $part->filename = $newPartName;
+            $part->save();
+            // A renamed part no longer fixes the official part of its old name
+            $part->official_part?->unofficial_part()->dissociate()->save();
+            $official = Part::official()->firstWhere('filename', $newPartName);
+            if ($official !== null) {
+                $official->unofficial_part()->associate($part);
+                $official->save();
+            }
+
+            return $this->updatePartReferences($part, $oldMetaName);
+        });
+
+        $this->finalize(new PartCollection([$part]));
+        $changedParents->each(fn (Part $parent) => UpdateZip::dispatch($parent));
 
         return $part;
+    }
+
+    /**
+     * Rebuilds the parts' derived data. It can be rebuilt later, so a failure is reported and retried rather than failing the move.
+     */
+    protected function finalize(PartCollection $parts): void
+    {
+        try {
+            $this->finalizer->handle($parts);
+        } catch (Throwable $e) {
+            report($e);
+            FinalizeParts::dispatch($parts);
+        }
     }
 
     protected function headerCategory(Part $part): ?PartCategory
@@ -160,17 +189,25 @@ class PartMover
         return Part::unofficial()->where('filename', $filename)->exists();
     }
 
-    protected function updatePartReferences(Part $part, string $oldMetaName): void
+    /**
+     * Points the unofficial parents of a renamed part at its new name.
+     *
+     * @return PartCollection the parents that were changed
+     */
+    protected function updatePartReferences(Part $part, string $oldMetaName): PartCollection
     {
         $newMetaName = $part->meta_name;
         $oldBase = pathinfo($oldMetaName, PATHINFO_FILENAME);
         $quotedOldBase = preg_quote($oldBase, '/');
         $newBase = pathinfo($newMetaName, PATHINFO_FILENAME);
         $quotedOldMetaName = preg_quote($oldMetaName, '/');
+        $changed = new PartCollection();
         $part->parents()
             ->unofficial()
             ->with('body')
-            ->each(function (Part $p) use ($newMetaName, $newBase, $quotedOldMetaName, $quotedOldBase) {
+            ->each(function (Part $p) use ($newMetaName, $newBase, $quotedOldMetaName, $quotedOldBase, $changed) {
+                $oldHeader = $p->header;
+                $oldBody = $p->body->body;
                 if ($p->category === PartCategory::Moved) {
                     $newDescription = preg_replace(
                         "/(?<=~Moved to\s){$quotedOldBase}\b/",
@@ -192,7 +229,12 @@ class PartMover
                     $p->body->body = $newBody;
                     $p->body->save();
                 }
+                if ($p->header !== $oldHeader || $p->body->body !== $oldBody) {
+                    $changed->push($p);
+                }
             });
+
+        return $changed;
     }
 
     protected function copyOfficialToUnofficialPart(Part $part, ?string $newName = null): Part

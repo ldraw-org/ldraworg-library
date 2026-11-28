@@ -38,7 +38,9 @@ class PartPolicy
 
     public function move(User $user, Part $part)
     {
+        // Official parts outside the parts folder are obsoleted rather than moved
         return !$this->settings->tracker_locked &&
+            ($part->isUnofficial() || $part->type->inPartsFolder()) &&
             $user->can(Permission::PartEditNumber) &&
             $user->ca_confirm === true;
     }

@@ -103,6 +103,13 @@ it('shows a form error when neither the folder nor the name is changed', functio
         ->assertHasActionErrors(['newname']);
 });
 
+it('hides the move button on official parts outside the parts folder', function () {
+    $part = Part::factory()->official()->create(['filename' => 'parts/s/3001s01.dat', 'type' => PartType::Subpart, 'category' => null]);
+
+    Livewire::test(Show::class, ['part' => $part])
+        ->assertActionHidden('editNumber');
+});
+
 it('shows a refused move as a form error', function () {
     $part = Part::factory()->official()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
     Part::factory()->official()->create(['filename' => 'parts/3002.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
