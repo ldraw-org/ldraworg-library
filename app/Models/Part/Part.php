@@ -254,6 +254,23 @@ class Part extends Model implements HasMedia
         });
     }
 
+    /**
+     * The parts that list the file in missing_parts because they reference it but it did not exist.
+     */
+    #[Scope]
+    protected function waitingOn(Builder $query, string $filename): void
+    {
+        $query->whereJsonContains('missing_parts', self::missingName($filename));
+    }
+
+    /**
+     * The name missing_parts uses for a file, e.g. "s/3001s01.dat" for "parts/s/3001s01.dat".
+     */
+    public static function missingName(string $filename): string
+    {
+        return preg_replace('#^(p/|parts/)#', '', $filename);
+    }
+
     #[Scope]
     protected function searchHeader(Builder $query, string $search): void
     {
@@ -713,7 +730,7 @@ class Part extends Model implements HasMedia
 
         $missingMap = [];
         foreach ($subparts as $filename) {
-            $logicalName = preg_replace('#^(p/|parts/|p/textures/|parts/textures/)#', '', $filename);
+            $logicalName = self::missingName($filename);
             $missingMap[$logicalName][] = $filename;
         }
 

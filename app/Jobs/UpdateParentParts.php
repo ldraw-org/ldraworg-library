@@ -38,7 +38,7 @@ class UpdateParentParts implements ShouldQueue
             );
         }
         Part::unofficial()
-            ->whereJsonContains('missing_parts', $this->part->meta_name)
+            ->waitingOn($this->part->filename)
             ->each(function (Part $p) use ($subpartSync, $imageGenerator) {
                 $subpartSync->loadSubparts($p);
                 $imageGenerator->regenerateImage($p);
