@@ -10,7 +10,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use App\Enums\PartType;
 use App\Events\PartRenamed;
 use App\Models\Part\Part;
-use Closure;
+use App\Rules\PartMoveIsValid;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
 use Illuminate\Support\Facades\Auth;
@@ -56,20 +56,11 @@ class EditNumberAction extends EditAction
                 ->label($part->isUnofficial() ? 'New Name' : 'Move to')
                 ->helperText($part->isUnofficial() ? 'Exclude the folder from the name' : '')
                 ->rules([
-                    fn (Get $get, PartMover $mover): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get, $part, $mover) {
-                        $type = $this->typeForFolder($part, $get('newfolder'));
-                        $targetFilename = $this->targetFilename($mover, $part, $type, $value);
-
-                        if ($targetFilename === $part->filename) {
-                            $fail('No change detected.');
-                            return;
-                        }
-
-                        $error = $mover->moveError($part, $targetFilename);
-                        if ($error !== null) {
-                            $fail($error);
-                        }
-                    }
+                    fn (Get $get, PartMover $mover): PartMoveIsValid => new PartMoveIsValid(
+                        $part,
+                        $this->targetFilename($mover, $part, $this->typeForFolder($part, $get('newfolder')), $get('newname')),
+                        $mover,
+                    ),
                 ]),
             ];
     }

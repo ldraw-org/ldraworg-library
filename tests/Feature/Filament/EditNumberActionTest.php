@@ -85,6 +85,24 @@ it('makes a part moved into the parts folder a Part', function () {
     expect($part->fresh())->filename->toBe('parts/3001s01.dat')->type->toBe(PartType::Part);
 });
 
+it('shows a form error when a part moved into the parts folder has no category in its header', function () {
+    $part = Part::factory()->unofficial()->create(['filename' => 'parts/s/3001s01.dat', 'type' => PartType::Subpart, 'category' => null, 'header' => '0 ~Not A Category Side']);
+
+    Livewire::test(Show::class, ['part' => $part])
+        ->callAction('editNumber', data: ['newfolder' => 'parts'])
+        ->assertHasActionErrors(['newname']);
+
+    expect($part->fresh())->filename->toBe('parts/s/3001s01.dat')->type->toBe(PartType::Subpart);
+});
+
+it('shows a form error when neither the folder nor the name is changed', function () {
+    $part = Part::factory()->unofficial()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
+
+    Livewire::test(Show::class, ['part' => $part])
+        ->callAction('editNumber')
+        ->assertHasActionErrors(['newname']);
+});
+
 it('shows a refused move as a form error', function () {
     $part = Part::factory()->official()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);
     Part::factory()->official()->create(['filename' => 'parts/3002.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick]);

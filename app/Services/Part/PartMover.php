@@ -32,9 +32,17 @@ class PartMover
     public function moveError(Part $part, string $targetFilename): ?string
     {
         if ($part->isUnofficial()) {
-            return $this->unofficialPartExists($targetFilename)
-                ? "An unofficial part named {$targetFilename} already exists"
-                : null;
+            if ($this->unofficialPartExists($targetFilename)) {
+                return "An unofficial part named {$targetFilename} already exists";
+            }
+
+            $movesIntoPartsFolder = !$part->type->inPartsFolder()
+                && (PartType::fromFolder(dirname($targetFilename))?->inPartsFolder() ?? false);
+            if ($movesIntoPartsFolder && $this->headerCategory($part) === null) {
+                return "Parts in the parts folder need a category, but none was found in the header of {$part->filename}";
+            }
+
+            return null;
         }
 
         if ($this->unofficialPartExists($part->filename)) {
@@ -118,7 +126,7 @@ class PartMover
         }
 
         if (!$part->type->inPartsFolder() && $newPartType->inPartsFolder()) {
-            $part->category = (new ParsedPartCollection($part->header))->category();
+            $part->category = $this->headerCategory($part);
         } elseif (!$newPartType->inPartsFolder()) {
             $part->category = null;
         }
@@ -140,6 +148,11 @@ class PartMover
         $this->finalizer->handle(new PartCollection([$part]));
 
         return $part;
+    }
+
+    protected function headerCategory(Part $part): ?PartCategory
+    {
+        return (new ParsedPartCollection($part->header))->category();
     }
 
     protected function unofficialPartExists(string $filename): bool
