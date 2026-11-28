@@ -30,7 +30,8 @@ class PartMover
 
         $newPartName = $part->type->folder() . "/" . pathinfo($newName, PATHINFO_FILENAME) . $part->type->extension();
 
-        if ($this->unofficialPartExists($newPartName)) {
+        // Any part counts: Writer would attach the copy to an official part of this name as its fix
+        if (Part::where('filename', $newPartName)->exists()) {
             throw new \Exception("Part of name {$newPartName} already exists");
         }
 

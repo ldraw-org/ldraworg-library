@@ -111,6 +111,7 @@ class EditNumberAction extends EditAction
         } else {
             $upart = $mover->moveOfficialPart($part, $finalFilename, Auth::user());
             PartSubmitted::dispatch($upart, Auth::user());
+            UpdateZip::dispatch($upart);
             $mpart = $upart->parents()->firstWhere('category', PartCategory::Moved);
             PartSubmitted::dispatch($mpart, Auth::user());
             UpdateZip::dispatch($mpart);
