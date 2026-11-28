@@ -53,6 +53,14 @@ enum PartType: string implements HasLabel
         return array_unique(Arr::map(self::cases(), fn (self $type): string => $type->folder()));
     }
 
+    /**
+     * The type of the parts in a folder; Part for the parts folder that it shares with Shortcut.
+     */
+    public static function fromFolder(string $folder): ?self
+    {
+        return Arr::first(self::cases(), fn (self $type): bool => $type->folder() === $folder);
+    }
+
     public function nameFolder(): string
     {
         return match ($this) {

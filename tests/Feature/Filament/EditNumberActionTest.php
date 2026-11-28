@@ -8,6 +8,7 @@ use App\Livewire\Part\Show;
 use App\Models\Part\Part;
 use App\Models\Part\PartEvent;
 use App\Models\User;
+use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -51,6 +52,37 @@ it('submits and zips only the moved to part when an official part is moved onto 
     Queue::assertPushed(UpdateZip::class, fn (UpdateZip $job) => invade($job)->part->is($stub));
     expect(PartEvent::where('part_id', $existing->id)->exists())->toBeFalse()
         ->and(PartEvent::where('part_id', $stub->id)->exists())->toBeTrue();
+});
+
+it('offers each folder once and starts on the current folder', function () {
+    $part = Part::factory()->unofficial()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Shortcut, 'category' => PartCategory::Brick]);
+
+    Livewire::test(Show::class, ['part' => $part])
+        ->mountAction('editNumber')
+        ->assertActionDataSet(['newfolder' => 'parts'])
+        ->assertFormFieldExists('newfolder', function (Select $field): bool {
+            return array_keys($field->getOptions()) === ['parts', 'parts/s', 'p', 'p/8', 'p/48', 'parts/helpers'];
+        });
+});
+
+it('keeps a shortcut a shortcut when it is renamed in the parts folder', function () {
+    $part = Part::factory()->unofficial()->create(['filename' => 'parts/3001.dat', 'type' => PartType::Shortcut, 'category' => PartCategory::Brick]);
+
+    Livewire::test(Show::class, ['part' => $part])
+        ->callAction('editNumber', data: ['newname' => '3002'])
+        ->assertHasNoActionErrors();
+
+    expect($part->fresh())->filename->toBe('parts/3002.dat')->type->toBe(PartType::Shortcut);
+});
+
+it('makes a part moved into the parts folder a Part', function () {
+    $part = Part::factory()->unofficial()->create(['filename' => 'parts/s/3001s01.dat', 'type' => PartType::Subpart, 'category' => null, 'description' => 'Brick 1 x 2 Side', 'header' => '0 Brick 1 x 2 Side']);
+
+    Livewire::test(Show::class, ['part' => $part])
+        ->callAction('editNumber', data: ['newfolder' => 'parts'])
+        ->assertHasNoActionErrors();
+
+    expect($part->fresh())->filename->toBe('parts/3001s01.dat')->type->toBe(PartType::Part);
 });
 
 it('shows a refused move as a form error', function () {

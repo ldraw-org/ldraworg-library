@@ -44,19 +44,20 @@ class EditNumberAction extends EditAction
                 ->placeholder(basename($part->filename))
                 ->disabled()
                 ->dehydrated(false),
-            Select::make('type')
-                ->label('New Type:')
+            Select::make('newfolder')
+                ->label('New Folder:')
                 ->required()
                 ->placeholder(false)
                 ->live()
-                ->options($part->type->isDatFormat() ? PartType::options(PartType::datFormat()) : PartType::options(PartType::imageFormat()))
+                ->options($this->folderOptions($part))
+                ->formatStateUsing(fn (): string => $part->type->folder())
                 ->visible($part->isUnofficial()),
             TextInput::make('newname')
                 ->label($part->isUnofficial() ? 'New Name' : 'Move to')
                 ->helperText($part->isUnofficial() ? 'Exclude the folder from the name' : '')
                 ->rules([
                     fn (Get $get, PartMover $mover): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get, $part, $mover) {
-                        $type = PartType::tryFrom($get('type') ?? '') ?? $part->type;
+                        $type = $this->typeForFolder($part, $get('newfolder'));
                         $targetFilename = $this->targetFilename($mover, $part, $type, $value);
 
                         if ($targetFilename === $part->filename) {
@@ -74,6 +75,33 @@ class EditNumberAction extends EditAction
     }
 
     /**
+     * The folders a part can move to, which are those holding files of its format.
+     *
+     * @return array<string, string>
+     */
+    protected function folderOptions(Part $part): array
+    {
+        $folders = array_map(
+            fn (PartType $type): string => $type->folder(),
+            $part->type->isDatFormat() ? PartType::datFormat() : PartType::imageFormat()
+        );
+
+        return array_combine($folders, $folders);
+    }
+
+    /**
+     * The part keeps its type in its own folder, so a Shortcut stays a Shortcut; other folders give their type.
+     */
+    protected function typeForFolder(Part $part, ?string $folder): PartType
+    {
+        if (blank($folder) || $folder === $part->type->folder()) {
+            return $part->type;
+        }
+
+        return PartType::fromFolder($folder) ?? $part->type;
+    }
+
+    /**
      * The full filename the part moves to; a blank new name keeps the current name.
      */
     protected function targetFilename(PartMover $mover, Part $part, PartType $type, mixed $newName): string
@@ -87,7 +115,7 @@ class EditNumberAction extends EditAction
     {
         /** @var Part $part */
         $part = $this->getRecord();
-        $type = PartType::tryFrom($data['type'] ?? '') ?? $part->type;
+        $type = $this->typeForFolder($part, $data['newfolder'] ?? null);
         $targetFilename = $this->targetFilename($mover, $part, $type, $data['newname'] ?? null);
 
         if ($part->isUnofficial()) {
