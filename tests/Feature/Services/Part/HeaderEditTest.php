@@ -50,20 +50,18 @@ it('saves the regenerated header with the edit', function () {
         ->cmdline->toBeNull();
 });
 
-it('sets the category from a changed description when the category is not changed', function () {
+it('keeps the category from the dropdown when the description changes', function () {
     Queue::fake();
     Auth::login(User::factory()->create());
     $part = Part::factory()->unofficial()->create(['type' => PartType::Part, 'category' => PartCategory::Brick, 'description' => 'Brick  1 x  2']);
 
     app(HeaderEdit::class)->storeHeaderData($part, headerEditData($part, ['description' => 'Plate  1 x  2']));
 
-    expect($part->fresh()->category)->toBe(PartCategory::Plate);
-    expect(PartEvent::where('part_id', $part->id)->sole()->header_changes)
-        ->old->category->toBe('Brick')
-        ->new->category->toBe('Plate');
+    expect($part->fresh()->category)->toBe(PartCategory::Brick);
+    expect(PartEvent::where('part_id', $part->id)->sole()->header_changes['new'])->not->toHaveKey('category');
 });
 
-it('keeps a changed category over the category from a changed description', function () {
+it('sets the category from the dropdown and logs the original as the old value', function () {
     Queue::fake();
     Auth::login(User::factory()->create());
     $part = Part::factory()->unofficial()->create(['type' => PartType::Part, 'category' => PartCategory::Brick, 'description' => 'Brick  1 x  2']);
@@ -71,6 +69,9 @@ it('keeps a changed category over the category from a changed description', func
     app(HeaderEdit::class)->storeHeaderData($part, headerEditData($part, ['description' => 'Plate  1 x  2', 'category' => PartCategory::Tile->value]));
 
     expect($part->fresh()->category)->toBe(PartCategory::Tile);
+    expect(PartEvent::where('part_id', $part->id)->sole()->header_changes)
+        ->old->category->toBe('Brick')
+        ->new->category->toBe('Tile');
 });
 
 it('splits keywords on line breaks and commas', function () {

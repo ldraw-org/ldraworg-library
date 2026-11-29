@@ -46,7 +46,6 @@ class HeaderEdit
         return DB::transaction(function () use ($part, $data): Part {
             $changes = ['old' => [], 'new' => []];
 
-            // The category update depends on the description already being updated
             foreach ([
                 $this->updateDescription($part, $data),
                 $this->updateCategory($part, $data),
@@ -150,7 +149,7 @@ class HeaderEdit
     }
 
     /**
-     * Update category from the dropdown if the user changed it, otherwise from a changed description
+     * Update category from the dropdown
      */
     private function updateCategory(Part $part, array $data): array
     {
@@ -160,15 +159,7 @@ class HeaderEdit
             return $changes;
         }
 
-        $selected = PartCategory::tryFrom($data['category'] ?? '');
-        if (!is_null($selected) && $selected !== $part->category) {
-            $cat = $selected;
-        } elseif ($part->isDirty('description')) {
-            $cat = (new ParsedPartCollection("0 {$part->description}"))->category();
-        } else {
-            $cat = null;
-        }
-
+        $cat = PartCategory::tryFrom($data['category'] ?? '');
         if (!is_null($cat) && $cat !== $part->category) {
             $changes['old']['category'] = $part->category?->value;
             $changes['new']['category'] = $cat->value;
