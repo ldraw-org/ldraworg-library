@@ -14,6 +14,7 @@ class RefreshCache extends Command
     public function handle(CacheService $cache): void
     {
         $this->call('down');
+        $cache->resetAll();
         if ($this->option('optimize')) {
             $this->call('optimize:clear');
             if (app()->environment('production')) {
