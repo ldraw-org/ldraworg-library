@@ -22,7 +22,7 @@ class PartReleaseService
     {
         return $this->cache->remember(
             CacheKey::PartReleaseCurrent,
-            fn () => PartRelease::current()?->load(['media' => fn (MorphMany $query) => $query->where('collection_name', 'image')]),
+            fn () => PartRelease::current(),
         );
     }
 }
