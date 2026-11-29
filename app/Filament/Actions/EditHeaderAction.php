@@ -24,7 +24,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use App\Services\Part\HeaderEdit;
 
@@ -61,7 +60,7 @@ class EditHeaderAction extends EditAction
                             'name' => "0 Name: {$p->metaName}",
                             'type' => PartType::tryFrom($get('type'))?->ldrawString(true),
                             'category' => PartCategory::tryFrom($get('category') ?? '')?->ldrawString(),
-                            'keywords' => '0 !KEYWORDS ' . collect(explode(',', Str::of($get('keywords'))->trim()->squish()->replace(["/n", ', ',' ,'], ',')->toString()))->filter()->implode(', ')
+                            'keywords' => '0 !KEYWORDS ' . HeaderEdit::parseKeywordInput($get('keywords'))->implode(', ')
                         ];
                         $check_part = new ParsedPartCollection(implode("\n", $check_part));
                         $errors = app(PartChecker::class)->runSingle(LibraryApprovedDescription::class, $check_part);

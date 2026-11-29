@@ -2,9 +2,15 @@
 
 use App\Enums\PartCategory;
 use App\Enums\PartType;
+use App\Enums\PreviewRotation;
+use App\Jobs\GeneratePartImage;
+use App\Jobs\UpdateRebrickable;
+use App\Jobs\UpdateZip;
 use App\Models\Part\Part;
+use App\Models\Part\PartEvent;
 use App\Models\User;
 use App\Services\Part\HeaderEdit;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Queue;
@@ -42,4 +48,68 @@ it('saves the regenerated header with the edit', function () {
         ->header->toContain('0 Brick  1 x  3')
         ->help->toBeNull()
         ->cmdline->toBeNull();
+});
+
+it('sets the category from a changed description when the category is not changed', function () {
+    Queue::fake();
+    Auth::login(User::factory()->create());
+    $part = Part::factory()->unofficial()->create(['type' => PartType::Part, 'category' => PartCategory::Brick, 'description' => 'Brick  1 x  2']);
+
+    app(HeaderEdit::class)->storeHeaderData($part, headerEditData($part, ['description' => 'Plate  1 x  2']));
+
+    expect($part->fresh()->category)->toBe(PartCategory::Plate);
+    expect(PartEvent::where('part_id', $part->id)->sole()->header_changes)
+        ->old->category->toBe('Brick')
+        ->new->category->toBe('Plate');
+});
+
+it('keeps a changed category over the category from a changed description', function () {
+    Queue::fake();
+    Auth::login(User::factory()->create());
+    $part = Part::factory()->unofficial()->create(['type' => PartType::Part, 'category' => PartCategory::Brick, 'description' => 'Brick  1 x  2']);
+
+    app(HeaderEdit::class)->storeHeaderData($part, headerEditData($part, ['description' => 'Plate  1 x  2', 'category' => PartCategory::Tile->value]));
+
+    expect($part->fresh()->category)->toBe(PartCategory::Tile);
+});
+
+it('splits keywords on line breaks and commas', function () {
+    Queue::fake();
+    Auth::login(User::factory()->create());
+    $part = Part::factory()->unofficial()->create(['type' => PartType::Part, 'category' => PartCategory::Brick, 'description' => 'Brick  1 x  2']);
+
+    app(HeaderEdit::class)->storeHeaderData($part, headerEditData($part, ['keywords' => "foo\nbar  baz, qux\r\n\n"]));
+
+    expect($part->fresh()->keywords->pluck('keyword')->sort()->values()->all())->toBe(['Bar baz', 'Foo', 'Qux']);
+});
+
+it('queues the image, rebrickable and zip jobs for a saved preview and keyword edit', function () {
+    Queue::fake([GeneratePartImage::class, UpdateRebrickable::class, UpdateZip::class]);
+    Auth::login(User::factory()->create());
+    $part = Part::factory()->unofficial()->create(['type' => PartType::Part, 'category' => PartCategory::Brick, 'description' => 'Brick  1 x  2', 'preview' => PreviewRotation::Default]);
+
+    app(HeaderEdit::class)->storeHeaderData($part, headerEditData($part, ['keywords' => 'New', 'preview_rotation' => PreviewRotation::X180]));
+
+    Queue::assertPushed(GeneratePartImage::class);
+    Queue::assertPushed(UpdateRebrickable::class);
+    Queue::assertPushed(UpdateZip::class);
+});
+
+it('rolls back the whole edit and queues no jobs when saving fails', function () {
+    Queue::fake([GeneratePartImage::class, UpdateRebrickable::class, UpdateZip::class]);
+    Auth::login(User::factory()->create());
+    $legacyUser = User::factory()->create(['name' => 'legacyname', 'realname' => 'Legacy Realname', 'is_legacy' => true]);
+    $part = Part::factory()->unofficial()->create(['type' => PartType::Part, 'category' => PartCategory::Brick, 'description' => 'Brick  1 x  2']);
+    $part->setKeywords(['Old']);
+
+    expect(fn () => app(HeaderEdit::class)->storeHeaderData($part, headerEditData($part, [
+        'keywords' => 'New',
+        'history' => [['created_at' => '2024-01-01', 'user_id' => $legacyUser->id, 'comment' => 'Edited']],
+    ])))->toThrow(ModelNotFoundException::class);
+
+    expect($part->fresh()->keywords->pluck('keyword')->all())->toBe(['Old']);
+    expect(PartEvent::where('part_id', $part->id)->exists())->toBeFalse();
+    Queue::assertNotPushed(GeneratePartImage::class);
+    Queue::assertNotPushed(UpdateRebrickable::class);
+    Queue::assertNotPushed(UpdateZip::class);
 });

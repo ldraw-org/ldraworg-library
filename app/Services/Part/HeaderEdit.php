@@ -17,7 +17,9 @@ use App\Models\User;
 use App\Services\Parser\ParsedPartCollection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class HeaderEdit
@@ -41,60 +43,66 @@ class HeaderEdit
      */
     public function storeHeaderData(Part $part, array $data): Part
     {
-        $validator = app(Validator::class);
-        $changes = ['old' => [], 'new' => []];
+        return DB::transaction(function () use ($part, $data): Part {
+            $changes = ['old' => [], 'new' => []];
 
-        // Merge description and category changes
-        $changes = $this->mergeChanges($changes, $this->updateDescriptionAndCategory($part, $data));
+            // The category update depends on the description already being updated
+            foreach ([
+                $this->updateDescription($part, $data),
+                $this->updateCategory($part, $data),
+                $this->updateType($part, $data),
+                $this->updateTypeQualifier($part, $data),
+                $this->updateHelp($part, $data),
+                $this->updateKeywords($part, $data),
+                $this->updateHistory($part, $data),
+                $this->updateCmdline($part, $data),
+                $this->updatePreview($part, $data),
+            ] as $fieldChanges) {
+                $changes = $this->mergeChanges($changes, $fieldChanges);
+            }
 
-        // Merge category changes
-        $changes = $this->mergeChanges($changes, $this->updateCategory($part, $data));
+            if (count($changes['new']) === 0) {
+                return $part;
+            }
 
-        // Merge type changes
-        $changes = $this->mergeChanges($changes, $this->updateType($part, $data));
-
-        // Merge type qualifier changes
-        $changes = $this->mergeChanges($changes, $this->updateTypeQualifier($part, $data));
-
-        // Merge help changes
-        $changes = $this->mergeChanges($changes, $this->updateHelp($part, $data));
-
-        // Merge keywords changes
-        $changes = $this->mergeChanges($changes, $this->updateKeywords($part, $data));
-
-        // Merge history changes
-        $changes = $this->mergeChanges($changes, $this->updateHistory($part, $data));
-
-        // Merge cmdline changes
-        $changes = $this->mergeChanges($changes, $this->updateCmdline($part, $data));
-
-        // Merge preview changes
-        list($part, $previewChanged, $previewChanges) = $this->updatePreview($part, $data);
-        if ($previewChanged) {
-            $changes = $this->mergeChanges($changes, $previewChanges);
-            GeneratePartImage::dispatch($part->withoutRelations());
-        }
-
-        if (count($changes['new']) > 0) {
             // The check reads the full file text, so the header has to be current first
             $this->generateHeader->updatePartHeader($part);
             $part->save();
-            $validator->checkPart($part);
+            app(Validator::class)->checkPart($part);
 
-            // Post an event
             PartHeaderEdited::dispatch($part, Auth::user(), $changes, $data['editcomment'] ?? null);
             Auth::user()->notification_parts()->syncWithoutDetaching([$part->id]);
-            UpdateZip::dispatch($part);
-        }
 
-        return $part;
+            if (Arr::has($changes['new'], 'preview')) {
+                GeneratePartImage::dispatch($part->withoutRelations())->afterCommit();
+            }
+            if (Arr::has($changes['new'], 'keywords')) {
+                UpdateRebrickable::dispatch($part->withoutRelations())->afterCommit();
+            }
+            UpdateZip::dispatch($part)->afterCommit();
+
+            return $part;
+        });
+    }
+
+    /**
+     * Split keyword form input on commas and line breaks into a list of cleaned keywords
+     *
+     * @return Collection<int, string>
+     */
+    public static function parseKeywordInput(?string $input): Collection
+    {
+        return collect(preg_split('/[,\r\n]+/', $input ?? ''))
+            ->map(fn (string $keyword): string => Str::squish($keyword))
+            ->filter()
+            ->values();
     }
 
     // ---------------------------
     // Helper methods
 
     /**
-     * Get the part's keywords as a sorted and cleaned list
+     * Merge a field's changes into the running list of changes
      */
     private function mergeChanges(array $currentChanges, array $newChanges): array
     {
@@ -126,9 +134,9 @@ class HeaderEdit
     }
 
     /**
-     * Update description and category
+     * Update description
      */
-    private function updateDescriptionAndCategory(Part $part, array $data): array
+    private function updateDescription(Part $part, array $data): array
     {
         $changes = ['old' => [], 'new' => []];
 
@@ -136,34 +144,35 @@ class HeaderEdit
             $changes['old']['description'] = $part->description;
             $changes['new']['description'] = $data['description'];
             $part->description = $data['description'];
-
-            if ($part->type->inPartsFolder()) {
-                $cat = (new ParsedPartCollection($part->description))->category();
-                if ($cat && $part->category !== $cat) {
-                    $part->category = $cat;
-                    $changes['old']['category'] = $part->category?->value;
-                    $changes['new']['category'] = $cat->value;
-                }
-            }
         }
 
         return $changes;
     }
 
     /**
-     * Update category based on user input
+     * Update category from the dropdown if the user changed it, otherwise from a changed description
      */
     private function updateCategory(Part $part, array $data): array
     {
         $changes = ['old' => [], 'new' => []];
 
-        if ($part->type->inPartsFolder() && Arr::has($data, 'category')) {
-            $cat = PartCategory::tryFrom($data['category']);
-            if ($cat && $part->category !== $cat) {
-                $changes['old']['category'] = $part->category?->value;
-                $changes['new']['category'] = $cat->value;
-                $part->category = $cat;
-            }
+        if (!$part->type->inPartsFolder()) {
+            return $changes;
+        }
+
+        $selected = PartCategory::tryFrom($data['category'] ?? '');
+        if (!is_null($selected) && $selected !== $part->category) {
+            $cat = $selected;
+        } elseif ($part->isDirty('description')) {
+            $cat = (new ParsedPartCollection("0 {$part->description}"))->category();
+        } else {
+            $cat = null;
+        }
+
+        if (!is_null($cat) && $cat !== $part->category) {
+            $changes['old']['category'] = $part->category?->value;
+            $changes['new']['category'] = $cat->value;
+            $part->category = $cat;
         }
 
         return $changes;
@@ -248,7 +257,7 @@ class HeaderEdit
     {
         $changes = ['old' => [], 'new' => []];
 
-        $new_kws = collect(explode(',', Str::of($data['keywords'] ?? '')->trim()->squish()->replace(["\n", ', ',' ,'], ',')->toString()))->filter();
+        $new_kws = self::parseKeywordInput($data['keywords'] ?? null);
 
         if (!is_null($part->rebrickable_part)) {
             $pattern = '/^(' . implode('|', ExternalSite::prefixes()) . ')/i';
@@ -264,7 +273,6 @@ class HeaderEdit
             $changes['old']['keywords'] = implode(", ", $partKeywords->all());
             $changes['new']['keywords'] = implode(", ", $new_kws->all());
             $part->setKeywords($new_kws->all());
-            UpdateRebrickable::dispatch($part->withoutRelations());
         }
 
         return $changes;
@@ -324,7 +332,6 @@ class HeaderEdit
     private function updatePreview(Part $part, array $data): array
     {
         $changes = ['old' => [], 'new' => []];
-        $previewChanged = false;
 
         $preview = $data['preview_rotation'];
 
@@ -332,9 +339,8 @@ class HeaderEdit
             $changes['old']['preview'] = $part->preview->ldrawString();
             $changes['new']['preview'] = $preview->ldrawString();
             $part->preview = $preview;
-            $previewChanged = true;
         }
 
-        return [$part, $previewChanged, $changes];
+        return $changes;
     }
 }

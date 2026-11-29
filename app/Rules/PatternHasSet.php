@@ -8,11 +8,11 @@ use App\Enums\PartType;
 use App\Services\Check\PartChecker;
 use App\Services\Check\PartChecks\PatternHasSetKeyword;
 use App\Services\Parser\ParsedPartCollection;
+use App\Services\Part\HeaderEdit;
 use Closure;
 use Illuminate\Contracts\Validation\DataAwareRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Str;
 
 class PatternHasSet implements DataAwareRule, ValidationRule
 {
@@ -42,7 +42,7 @@ class PatternHasSet implements DataAwareRule, ValidationRule
             $name = str_replace(['parts/','p/'], '', Arr::get($this->data, 'mountedActions.0.data.filename', ''));
             $type = PartType::tryFrom(Arr::get($this->data, 'mountedActions.0.data.type', ''))?->ldrawString(true) ?? '';
             $category = PartCategory::tryFrom(Arr::get($this->data, 'mountedActions.0.data.category', ''))?->ldrawString() ?? '';
-            $keywords = collect(explode(',', Str::of($value)->trim()->squish()->replace(["/n", ', ',' ,'], ',')->toString()))->filter()->implode(', ');
+            $keywords = HeaderEdit::parseKeywordInput($value)->implode(', ');
             $text = "0 Test\n" .
                 "0 Name: {$name}\n" .
                 "{$type}\n" .
