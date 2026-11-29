@@ -4,7 +4,6 @@ namespace App\Services\Support;
 
 use App\Models\Part\Part;
 use App\Models\Part\PartRelease;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -119,9 +118,8 @@ class ZipFiles
         $completeZip->addFile($notePath, $noteFile);
         $updateZip->addFile($notePath, $noteFile);
 
-        // Each part's release dates its zip entry. Eager loaded without its default media, as a lazy
-        // load per part hydrated every view image of the release and exhausted a 512M worker.
-        Part::with(['body', 'release' => fn (BelongsTo $query) => $query->without('media')])
+        // Each part's release dates its zip entry
+        Part::with(['body', 'release'])
             ->select(['id', 'created_at', 'type', 'filename', 'header', 'part_release_id'])
             ->official()
             ->orderBy('filename')

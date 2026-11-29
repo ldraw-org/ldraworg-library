@@ -24,8 +24,6 @@ class PartRelease extends Model implements HasMedia
     use HasParts;
     use HasFactory;
 
-    protected $with = ['media'];
-
     /**
     * @return array{
     *     'new_of_type': 'array',
