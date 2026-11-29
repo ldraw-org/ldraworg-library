@@ -97,6 +97,41 @@ class HeaderEdit
             ->values();
     }
 
+    /**
+     * Build the !HISTORY lines for the history rows of the edit form
+     *
+     * @param  iterable<array{created_at?: mixed, user_id?: mixed, comment?: ?string}>  $rows
+     * @return Collection<int, string>
+     */
+    public static function historyLines(iterable $rows): Collection
+    {
+        return collect($rows)
+            ->map(
+                fn (array $row): string =>
+                '0 !HISTORY ' .
+                (new Carbon(Arr::get($row, 'created_at')))->toDateString() .
+                ' ' .
+                (User::find(Arr::get($row, 'user_id'))?->historyString() ?? '') .
+                ' ' .
+                Str::squish(Arr::get($row, 'comment') ?? '')
+            )
+            ->values();
+    }
+
+    /**
+     * The part's current !HISTORY lines, oldest first
+     *
+     * @return Collection<int, string>
+     */
+    public static function partHistoryLines(Part $part): Collection
+    {
+        return $part->history
+            ->sortBy('created_at')
+            ->map(fn (PartHistory $h): string => $h->toString())
+            ->values()
+            ->toBase();
+    }
+
     // ---------------------------
     // Helper methods
 
@@ -110,18 +145,18 @@ class HeaderEdit
         return $currentChanges;
     }
 
+    /**
+     * Get the part's keywords as a sorted list, without external site keywords if they are managed by the sync
+     */
     private function getPartKeywords(Part $part): string
     {
-        if (is_null($part->rebrickable_part)) {
-            $kws = $part->keywords;
-        } else {
-            $pattern = '/^(' . implode('|', ExternalSite::prefixes()) . ')/i';
-            $kws = $part->keywords->filter(
-                fn (PartKeyword $kw) =>
-                !preg_match($pattern, $kw->keyword)
-            );
-        }
-        return $kws->sortBy('keyword')->implode('keyword', ', ');
+        return $part->keywords
+            ->when(
+                !is_null($part->rebrickable_part),
+                fn ($kws) => $kws->reject(fn (PartKeyword $kw) => ExternalSite::isSiteKeyword($kw->keyword))
+            )
+            ->sortBy('keyword')
+            ->implode('keyword', ', ');
     }
 
     /**
@@ -209,30 +244,22 @@ class HeaderEdit
     }
 
     /**
-     * Update help text
+     * Update help text, ignoring changes that are only leading or trailing whitespace
      */
     private function updateHelp(Part $part, array $data): array
     {
         $changes = ['old' => [], 'new' => []];
 
-        // Get the current help value from the part model, or set to an empty array
         $oldHelp = $part->help ?? [];
 
-        // Normalize the incoming help data
         $newHelp = [];
         if (filled($data['help'] ?? null)) {
-            // Normalize and prefix the help text
             $normalized = preg_replace("/\r\n|\r/", "\n", $data['help']);
             $prefixed = "0 !HELP " . str_replace("\n", "\n0 !HELP ", $normalized);
             $newHelp = (new ParsedPartCollection($prefixed))->help() ?? [];
         }
 
-        // Compare the old and new help data after trimming and removing excess whitespace
-        $normalizedOldHelp = implode("\n", array_map('trim', $oldHelp));
-        $normalizedNewHelp = implode("\n", array_map('trim', $newHelp));
-
-        // Only consider changes if there is an actual difference in the trimmed/normalized help
-        if ($normalizedOldHelp !== $normalizedNewHelp) {
+        if (implode("\n", array_map('trim', $oldHelp)) !== implode("\n", array_map('trim', $newHelp))) {
             $changes['old']['help'] = $oldHelp ? "0 !HELP " . implode("\n0 !HELP ", $oldHelp) : '';
             $changes['new']['help'] = $newHelp ? "0 !HELP " . implode("\n0 !HELP ", $newHelp) : '';
             $part->help = $newHelp === [] ? null : $newHelp;
@@ -251,12 +278,14 @@ class HeaderEdit
         $new_kws = self::parseKeywordInput($data['keywords'] ?? null);
 
         if (!is_null($part->rebrickable_part)) {
-            $pattern = '/^(' . implode('|', ExternalSite::prefixes()) . ')/i';
             $external_kws = $part->keywords
-                ->filter(fn (PartKeyword $kw) => preg_match($pattern, $kw->keyword))
+                ->filter(fn (PartKeyword $kw) => ExternalSite::isSiteKeyword($kw->keyword))
                 ->pluck('keyword');
-            $clean_user_kws = $new_kws->filter(fn (string $kw) => !preg_match($pattern, $kw))->values();
-            $new_kws = $clean_user_kws->merge($external_kws)->unique()->values();
+            $new_kws = $new_kws
+                ->reject(fn (string $kw) => ExternalSite::isSiteKeyword($kw))
+                ->merge($external_kws)
+                ->unique()
+                ->values();
         }
 
         $partKeywords = collect($part->keywords->pluck('keyword')->all());
@@ -276,24 +305,14 @@ class HeaderEdit
     {
         $changes = ['old' => [], 'new' => []];
 
-        $old_hist = collect($part->history->sortBy('created_at')->map(fn (PartHistory $h) => $h->toString()));
-
-        $new_hist = collect($data['history'])
-            ->map(
-                fn (array $state): string =>
-                '0 !HISTORY ' .
-                (new Carbon(Arr::get($state, 'created_at')))->toDateString() .
-                ' ' .
-                (User::find(Arr::get($state, 'user_id'))?->historyString() ?? '') .
-                ' ' .
-                Str::of(Arr::get($state, 'comment'))->squish()->trim()->toString()
-            );
+        $old_hist = self::partHistoryLines($part);
+        $new_hist = self::historyLines($data['history'] ?? []);
 
         if ($new_hist->diff($old_hist)->isNotEmpty() || $old_hist->diff($new_hist)->isNotEmpty()) {
             $changes['old']['history'] = $old_hist->implode("\n");
             $part->setHistory((new ParsedPartCollection($new_hist->implode("\n")))->history() ?? []);
             $part->load('history');
-            $changes['new']['history'] = collect($part->history->sortBy('created_at')->map(fn (PartHistory $h): string => $h->toString()))->implode("\n");
+            $changes['new']['history'] = self::partHistoryLines($part)->implode("\n");
         }
 
         return $changes;

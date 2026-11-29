@@ -2,6 +2,8 @@
 
 namespace App\Enums;
 
+use Illuminate\Support\Str;
+
 enum ExternalSite: string
 {
     case Rebrickable = 'rebrickable';
@@ -24,6 +26,14 @@ enum ExternalSite: string
             fn (self $site) => strtolower($site->value),
             self::cases()
         );
+    }
+
+    /**
+     * Whether the keyword is an external site number keyword, e.g. "Rebrickable 3001"
+     */
+    public static function isSiteKeyword(string $keyword): bool
+    {
+        return Str::startsWith(Str::lower($keyword), self::prefixes());
     }
 
     public function keywordPrefix(): string

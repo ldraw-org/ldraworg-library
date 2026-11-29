@@ -157,7 +157,7 @@ class EditHeaderAction extends EditAction
                 ->rules([
                     new HistoryEditIsValid(),
                 ]),
-            TextArea::make('editcomment')
+            Textarea::make('editcomment')
                 ->label('Comment')
                 ->extraAttributes(['class' => 'font-mono'])
                 ->rows(3)

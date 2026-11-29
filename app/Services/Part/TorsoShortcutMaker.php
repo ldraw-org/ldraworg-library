@@ -82,10 +82,8 @@ class TorsoShortcutMaker
      */
     public function defaultKeywords(Part $torso): string
     {
-        $pattern = '/^(' . implode('|', ExternalSite::prefixes()) . ')/i';
-
         return $torso->keywords
-            ->reject(fn (PartKeyword $kw) => preg_match($pattern, $kw->keyword))
+            ->reject(fn (PartKeyword $kw) => ExternalSite::isSiteKeyword($kw->keyword))
             ->sortBy('keyword')
             ->implode('keyword', ', ');
     }

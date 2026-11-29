@@ -649,13 +649,8 @@ class Part extends Model implements HasMedia
         $partNum = basename($this->filename, '.dat');
         $before = $this->keywords->pluck('keyword')->sort()->values()->all();
 
-        $prefixes = ExternalSite::prefixes();
-
         $idsToRemove = $this->keywords
-            ->filter(
-                fn (PartKeyword $kw) =>
-                Str::startsWith(Str::lower($kw->keyword), $prefixes)
-            )
+            ->filter(fn (PartKeyword $kw) => ExternalSite::isSiteKeyword($kw->keyword))
             ->pluck('id');
 
         if ($idsToRemove->isNotEmpty()) {

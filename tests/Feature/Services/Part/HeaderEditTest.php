@@ -8,6 +8,8 @@ use App\Jobs\UpdateRebrickable;
 use App\Jobs\UpdateZip;
 use App\Models\Part\Part;
 use App\Models\Part\PartEvent;
+use App\Models\Part\PartHistory;
+use App\Models\RebrickablePart;
 use App\Models\User;
 use App\Services\Part\HeaderEdit;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -72,6 +74,23 @@ it('sets the category from the dropdown and logs the original as the old value',
     expect(PartEvent::where('part_id', $part->id)->sole()->header_changes)
         ->old->category->toBe('Brick')
         ->new->category->toBe('Tile');
+});
+
+it('leaves unchanged history and external site keywords untouched', function () {
+    Queue::fake();
+    Auth::login(User::factory()->create());
+    $rebrickablePart = RebrickablePart::create(['number' => '3001', 'name' => 'Brick 2 x 4', 'ldraw' => ['3001']]);
+    $part = Part::factory()->unofficial()->create(['type' => PartType::Part, 'category' => PartCategory::Brick, 'description' => 'Brick  2 x  4', 'rebrickable_part_id' => $rebrickablePart->id]);
+    $part->setKeywords(['Rebrickable 3001', 'Foo']);
+    PartHistory::factory()->for($part)->create(['created_at' => '2024-01-01', 'comment' => 'Fixed the studs']);
+    $part->load('keywords', 'history');
+
+    $data = headerEditData($part, ['description' => 'Brick  2 x  4 Modified']);
+    app(HeaderEdit::class)->storeHeaderData($part, $data);
+
+    expect($data['keywords'])->toBe('Foo');
+    expect($part->fresh()->keywords->pluck('keyword')->sort()->values()->all())->toBe(['Foo', 'Rebrickable 3001']);
+    expect(array_keys(PartEvent::where('part_id', $part->id)->sole()->header_changes['new']))->toBe(['description']);
 });
 
 it('splits keywords on line breaks and commas', function () {
