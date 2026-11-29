@@ -82,7 +82,7 @@ it('leaves unchanged history and external site keywords untouched', function () 
     $rebrickablePart = RebrickablePart::create(['number' => '3001', 'name' => 'Brick 2 x 4', 'ldraw' => ['3001']]);
     $part = Part::factory()->unofficial()->create(['type' => PartType::Part, 'category' => PartCategory::Brick, 'description' => 'Brick  2 x  4', 'rebrickable_part_id' => $rebrickablePart->id]);
     $part->setKeywords(['Rebrickable 3001', 'Foo']);
-    PartHistory::factory()->for($part)->create(['created_at' => '2024-01-01', 'comment' => 'Fixed the studs']);
+    PartHistory::factory()->for($part)->create(['created_at' => '2024-01-01', 'comment' => 'Fixed  the  studs']);
     $part->load('keywords', 'history');
 
     $data = headerEditData($part, ['description' => 'Brick  2 x  4 Modified']);

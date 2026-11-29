@@ -11,7 +11,6 @@ use App\Jobs\GeneratePartImage;
 use App\Jobs\UpdateRebrickable;
 use App\Jobs\UpdateZip;
 use App\Models\Part\Part;
-use App\Models\Part\PartHistory;
 use App\Models\Part\PartKeyword;
 use App\Models\User;
 use App\Services\Parser\ParsedPartCollection;
@@ -33,7 +32,7 @@ class HeaderEdit
     {
         $data['help'] = implode("\n", $part->help ?? []);
         $data['keywords'] = $this->getPartKeywords($part);
-        $data['history'] = $this->getPartHistory($part);
+        $data['history'] = self::partHistoryRows($part);
         $data['preview_rotation'] = $part->preview->value;
         return $data;
     }
@@ -119,17 +118,14 @@ class HeaderEdit
     }
 
     /**
-     * The part's current !HISTORY lines, oldest first
+     * The part's current !HISTORY lines, oldest first, formatted the same way as the edit form's rows
+     * so that stored whitespace differences are not seen as an edit
      *
      * @return Collection<int, string>
      */
     public static function partHistoryLines(Part $part): Collection
     {
-        return $part->history
-            ->sortBy('created_at')
-            ->map(fn (PartHistory $h): string => $h->toString())
-            ->values()
-            ->toBase();
+        return self::historyLines(self::partHistoryRows($part));
     }
 
     // ---------------------------
@@ -160,9 +156,11 @@ class HeaderEdit
     }
 
     /**
-     * Get the part's history formatted
+     * Get the part's history as edit form rows, oldest first
+     *
+     * @return array<int, array{created_at: mixed, user_id: int, comment: ?string}>
      */
-    private function getPartHistory(Part $part): array
+    private static function partHistoryRows(Part $part): array
     {
         return $part->history->sortBy('created_at')->map->only('created_at', 'user_id', 'comment')->all();
     }
