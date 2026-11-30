@@ -81,6 +81,7 @@ class MenuRegistry
                 TrackerNavItem::PartSummary,
                 TrackerNavItem::StickerSheets,
                 TrackerNavItem::TorsoHelper,
+                TrackerNavItem::PartFileCheck,
                 TrackerNavItem::NextUpdate,
                 TrackerNavItem::TrackerHistory
             ]],

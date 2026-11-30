@@ -38,6 +38,7 @@ use App\Livewire\Part\Submit;
 use App\Livewire\Part\Weekly;
 use App\Livewire\PartEvent\Index as PartEventIndex;
 use App\Livewire\PbgGenerator;
+use App\Livewire\Tracker\PartFileCheck;
 use App\Livewire\Poll\Show as PollShow;
 use App\Livewire\Release\Create;
 use App\Livewire\Search\Suffix;
@@ -123,6 +124,7 @@ Route::prefix('tracker')->name('tracker.')->group(function () {
     });
 
     Route::get('/weekly', Weekly::class)->name('weekly');
+    Route::get('/file-check', PartFileCheck::class)->name('file-check');
     Route::get('/history', TrackerHistoryController::class)->name('history');
     Route::get('/summary/{summary}', ReviewSummaryController::class)->name('summary.view');
     Route::middleware(['auth'])->get('/confirmCA', ConfirmCA::class)->name('confirmCA.show');

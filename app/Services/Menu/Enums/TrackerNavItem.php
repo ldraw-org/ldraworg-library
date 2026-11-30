@@ -17,6 +17,7 @@ enum TrackerNavItem implements Navigable
     case WeeklyParts;
     case CategoryList;
     case TorsoHelper;
+    case PartFileCheck;
     case ReviewSummaries;
     case NextUpdate;
     case TrackerHistory;
@@ -33,6 +34,7 @@ enum TrackerNavItem implements Navigable
             self::PartActivity => 'Activity',
             self::WeeklyParts => 'Parts by Week',
             self::TorsoHelper => 'Torso Shortcut Helper',
+            self::PartFileCheck => 'Part File Checker',
             self::ReviewSummaries => 'Review Summaries',
             self::NextUpdate => 'Parts in Next Update',
             self::TrackerHistory => 'Tracker History Graph',
@@ -51,6 +53,7 @@ enum TrackerNavItem implements Navigable
             self::PartActivity => route('tracker.activity'),
             self::WeeklyParts => route('tracker.weekly'),
             self::TorsoHelper => route('tracker.torso-helper'),
+            self::PartFileCheck => route('tracker.file-check'),
             self::ReviewSummaries => '',
             self::NextUpdate => route('tracker.next-release'),
             self::TrackerHistory => route('tracker.history'),
