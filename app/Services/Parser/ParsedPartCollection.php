@@ -12,8 +12,32 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Support\Collection;
 
+/**
+ * Parsed LDraw lines, in line order as ImprovedParser produces them.
+ *
+ * The lookups rely on that order: the first matching line is the one with the lowest line number,
+ * so they stop at it instead of filtering and sorting every line. Comparisons are loose (==), as
+ * Collection::where() and whereNotIn() make them.
+ */
 class ParsedPartCollection extends Collection
 {
+    /**
+     * Meta commands that belong to the header.
+     */
+    protected const HEADER_METAS = [
+        'description',
+        'name',
+        'author',
+        'ldraworg',
+        'license',
+        'help',
+        'category',
+        'keywords',
+        'cmdline',
+        'preview',
+        'history',
+    ];
+
     public function __construct($items = [])
     {
         if (is_string($items)) {
@@ -25,13 +49,9 @@ class ParsedPartCollection extends Collection
 
     public function getFirstMeta(string $meta, bool $validOnly = true): ?array
     {
-        return $this
-            ->when(
-                $validOnly,
-                fn (Collection $collection, bool $value) => $collection->where('invalid', false)
-            )
-            ->where('meta', $meta)
-            ->sortBy('line_number')->first();
+        return $this->first(
+            fn (array $line) => ($line['meta'] ?? null) == $meta && (! $validOnly || ($line['invalid'] ?? null) == false)
+        );
     }
 
     public function description(): ?string
@@ -101,9 +121,7 @@ class ParsedPartCollection extends Collection
     public function help(): ?array
     {
         $help = $this
-            ->where('meta', 'help')
-            ->where('invalid', false)
-            ->sortBy('line_number')
+            ->validMeta('help')
             ->pluck('help')
             ->map(fn (string $h) => trim($h))
             ->filter()
@@ -116,15 +134,13 @@ class ParsedPartCollection extends Collection
     {
         $bodyStartLine = $this->bodyStartLine();
         $bfc = $this
-            ->where('meta', 'bfc')
-            ->where('invalid', false)
+            ->validMeta('bfc')
             ->map(fn (array $bfc) => [
                 'line_number' => Arr::get($bfc, 'line_number'),
                 'in_header' => Arr::get($bfc, 'line_number') < $bodyStartLine,
                 'command' => Arr::get($bfc, 'bfc'),
                 'winding' => Arr::get($bfc, 'winding'),
             ])
-            ->sortBy('line_number')
             ->values()
             ->all();
         return count($bfc) ? $bfc : null;
@@ -154,8 +170,7 @@ class ParsedPartCollection extends Collection
     public function keywords(): ?array
     {
         $keywords = $this
-            ->where('meta', 'keywords')
-            ->where('invalid', false)
+            ->validMeta('keywords')
             ->pluck('keywords')
             ->map(fn (string $keywords) => explode(',', $keywords))
             ->flatten()
@@ -200,8 +215,7 @@ class ParsedPartCollection extends Collection
     public function history(): ?array
     {
         $history = $this
-            ->where('meta', 'history')
-            ->where('invalid', false)
+            ->validMeta('history')
             ->map(fn (array $hist) => [
                 'date' => Arr::get($hist, 'date'),
                 'realname' => Arr::get($hist, 'realname'),
@@ -255,19 +269,18 @@ class ParsedPartCollection extends Collection
 
     public function hasInvalidLines(): bool
     {
-        return $this->isNotEmpty() &&
-            $this->where('invalid', true)->isNotEmpty();
+        return $this->contains(fn (array $line) => ($line['invalid'] ?? null) == true);
     }
 
     public function allLinesValid(): bool
     {
-        return $this->where('invalid', true)->isEmpty();
+        return ! $this->hasInvalidLines();
     }
 
     public function invalidLineNumbers(): array
     {
         return $this
-            ->where('invalid', true)
+            ->filter(fn (array $line) => ($line['invalid'] ?? null) == true)
             ->pluck('line_number')
             ->values()
             ->all();
@@ -275,41 +288,36 @@ class ParsedPartCollection extends Collection
 
     public function hasInvalidHistory(): bool
     {
-        return $this->where('meta', 'history')->isNotEmpty() &&
-            $this->where('meta', 'history')->where('invalid', true)->isNotEmpty();
+        return $this->hasInvalidMeta('history');
     }
 
     public function hasInvalidPreview(): bool
     {
-        return $this->where('meta', 'preview')->isNotEmpty() &&
-            $this->where('meta', 'preview')->where('invalid', true)->isNotEmpty();
+        return $this->hasInvalidMeta('preview');
     }
 
+    /**
+     * The line number of the first line that is not part of the header, or the line after the last line.
+     */
     public function bodyStartLine(): int
     {
-        return $this
-                ->where('linetype', '!=', 'blank')
-                ->whereNotIn('meta', [
-                    'description',
-                    'name',
-                    'author',
-                    'ldraworg',
-                    'license',
-                    'help',
-                    'category',
-                    'keywords',
-                    'cmdline',
-                    'preview',
-                    'history',
-                ])
-                ->whereNotIn('bfc', ['CERTIFY', 'NOCERTIFY'])
-                ->min('line_number') ?? ($this->max('line_number') ?? 1) + 1;
+        foreach ($this->items as $line) {
+            if (($line['linetype'] ?? null) != 'blank' &&
+                ! in_array($line['meta'] ?? null, self::HEADER_METAS) &&
+                ! in_array($line['bfc'] ?? null, ['CERTIFY', 'NOCERTIFY'])
+            ) {
+                return $line['line_number'];
+            }
+        }
+
+        return ($this->max('line_number') ?? 1) + 1;
     }
 
     public function headerLines(): self
     {
-        return $this
-            ->where('line_number', '<', $this->bodyStartLine());
+        $bodyStartLine = $this->bodyStartLine();
+
+        return $this->filter(fn (array $line) => $line['line_number'] < $bodyStartLine);
     }
 
     public function headerText(): string
@@ -322,8 +330,9 @@ class ParsedPartCollection extends Collection
 
     public function bodyLines(): self
     {
-        return $this
-            ->where('line_number', '>=', $this->bodyStartLine());
+        $bodyStartLine = $this->bodyStartLine();
+
+        return $this->filter(fn (array $line) => $line['line_number'] >= $bodyStartLine);
     }
 
     public function bodyText(): string
@@ -359,6 +368,19 @@ class ParsedPartCollection extends Collection
     public function isComposite(): bool
     {
         return $this->type()?->inPartsFolder() && $this->lastSuffixStartsWith('c');
+    }
+
+    /**
+     * The valid lines for a meta command.
+     */
+    protected function validMeta(string $meta): self
+    {
+        return $this->filter(fn (array $line) => ($line['meta'] ?? null) == $meta && ($line['invalid'] ?? null) == false);
+    }
+
+    protected function hasInvalidMeta(string $meta): bool
+    {
+        return $this->contains(fn (array $line) => ($line['meta'] ?? null) == $meta && ($line['invalid'] ?? null) == true);
     }
 
 }
