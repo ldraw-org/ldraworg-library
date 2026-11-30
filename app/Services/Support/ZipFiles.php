@@ -23,7 +23,7 @@ class ZipFiles
     protected const int UNOFFICIAL_ZIP_LOCK_TTL_SECONDS = 1800;
 
     /**
-     * Below UpdateZip's 1800s timeout, so a waiting job fails cleanly rather than being killed.
+     * Below the 1800s timeout of UpdateZip and RebuildUnofficialZip, so a waiting job fails cleanly rather than being killed.
      */
     protected const int UNOFFICIAL_ZIP_LOCK_BLOCK_SECONDS = 1700;
 

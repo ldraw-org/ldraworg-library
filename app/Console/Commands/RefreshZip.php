@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Services\Support\ZipFiles;
+use App\Jobs\RebuildUnofficialZip;
 use Illuminate\Console\Command;
 
 class RefreshZip extends Command
@@ -11,8 +11,9 @@ class RefreshZip extends Command
 
     protected $description = 'Refresh the unofficial zip file';
 
-    public function handle(ZipFiles $zipfiles): void
+    public function handle(): void
     {
-        $zipfiles->rebuildUnofficialZip();
+        RebuildUnofficialZip::dispatch();
+        $this->info('Unofficial zip rebuild queued');
     }
 }

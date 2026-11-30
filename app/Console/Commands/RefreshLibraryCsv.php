@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Services\Support\MakeLibraryCsv;
+use App\Jobs\UpdateLibraryCsv;
 use Illuminate\Console\Command;
 
 class RefreshLibraryCsv extends Command
@@ -11,8 +11,9 @@ class RefreshLibraryCsv extends Command
 
     protected $description = 'Refresh the library CSV file';
 
-    public function handle(MakeLibraryCsv $libraryCsv): void
+    public function handle(): void
     {
-        $libraryCsv->handle();
+        UpdateLibraryCsv::dispatch();
+        $this->info('Library CSV refresh queued');
     }
 }
