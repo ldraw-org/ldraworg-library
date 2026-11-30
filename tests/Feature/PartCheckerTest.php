@@ -404,6 +404,8 @@ describe('part check', function () {
         'two zeros after point' => ["3 16 1.00 0 0 0 1 0 -1 0 0", [PartError::TrailingZeros]],
         'trailing zero after digit' => ["3 16 1.10 0 0 0 1 0 -1 0 0", [PartError::TrailingZeros]],
         'trailing zero on last coordinate' => ["3 16 1 0 0 0 1 0 1 0 0.50", [PartError::TrailingZeros]],
+        'five decimals' => ["3 16 0.12345 0 0 0 1 0 -1 0 0", []],
+        'five decimals before six' => ["3 16 0.12345 0.123456 0 0 1 0 -1 0 0", [PartError::DecimalPrecision]],
         'leading zero mid line' => ["3 16 01 0 0 0 1 0 1 0 1", [PartError::LeadingZeros]],
         'leading zero on last coordinate' => ["3 16 1 0 0 0 1 0 1 0 01", [PartError::LeadingZeros]],
     ]);

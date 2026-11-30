@@ -35,13 +35,8 @@ class ValidLines extends BaseCheck
                 $line = $line['line'];
             }
             if ($line['linetype'] != 0) {
-                if (preg_match('~\d*\.\d{5,}~', $line['text'], $matches)) {
-                    $decimalCount = strrchr($matches[0], ".")
-                            |> (fn ($x) => substr($x, 1))
-                            |> strlen(...);
-                    if ($decimalCount >= 6) {
-                        yield $this->error(PartError::DecimalPrecision, line_number: $line['line_number'], text: $line['text']);
-                    }
+                if (preg_match('~\.\d{6,}~', $line['text'])) {
+                    yield $this->error(PartError::DecimalPrecision, line_number: $line['line_number'], text: $line['text']);
                 }
                 if (preg_match('~\.(?!0(?:\h|$))\d*0(?=\h|$)~', $line['text'])) {
                     yield $this->error(PartError::TrailingZeros, line_number: $line['line_number'], text: $line['text']);
