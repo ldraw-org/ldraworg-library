@@ -5,6 +5,7 @@ namespace App\Services\Part;
 use App\Models\Part\Part;
 use App\Services\Check\CheckMessage;
 use App\Services\Check\PartChecker;
+use Illuminate\Support\Facades\DB;
 
 class Validator
 {
@@ -16,9 +17,17 @@ class Validator
     public function checkPart(Part $part, ?string $filename = null): void
     {
         if ($part->isText()) {
-            $part->check_messages()->delete();
-            $messages = $this->partChecker->run($part)->map(fn (CheckMessage $check) => $check->toArray())->toArray();
-            $part->check_messages()->createMany($messages);
+            $results = $this->partChecker->run($part);
+
+            DB::transaction(function () use ($part, $results): void {
+                $part->check_messages()->delete();
+                $part->check_messages()->createMany(
+                    $results->map(fn (CheckMessage $check) => $check->toArray())->all()
+                );
+            });
+
+            // Drop any previously loaded messages so later reads see the ones just stored
+            $part->unsetRelation('check_messages');
         }
         $part->can_release = $part->isOfficial() || $part->check_messages->doesntHaveHoldableIssues();
         $part->updateReadyForAdmin();

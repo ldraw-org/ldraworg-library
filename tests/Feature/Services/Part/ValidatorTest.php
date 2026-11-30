@@ -2,6 +2,7 @@
 
 use App\Enums\PartCategory;
 use App\Enums\PartType;
+use App\Models\LdrawColour;
 use App\Models\Part\Part;
 use App\Services\Part\Validator as BaseValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -49,4 +50,26 @@ it('does not update official can release', function () {
         ]);
     app(BaseValidator::class)->checkPart($part);
     expect($part->can_release)->toBeTrue();
+});
+
+it('uses the new messages when the part already had its messages loaded', function () {
+    LdrawColour::factory()->create(['code' => '16']);
+    $part = Part::factory()
+        ->unofficial()
+        ->withBody(invalidBodyLine())
+        ->createQuietly([
+            'filename' => 'parts/3001.dat',
+            'type' => PartType::Part,
+            'category' => PartCategory::Brick,
+        ]);
+    $validator = app(BaseValidator::class);
+
+    $validator->checkPart($part);
+    expect($part->can_release)->toBeFalse();
+
+    $part->body->update(['body' => '1 16 0 0 0 1 0 0 0 1 0 0 0 1 empty.dat']);
+    $validator->checkPart($part);
+
+    expect($part->check_messages->hasHoldableIssues())->toBeFalse()
+        ->and($part->can_release)->toBeTrue();
 });
