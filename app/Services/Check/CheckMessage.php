@@ -4,11 +4,14 @@ namespace App\Services\Check;
 
 use App\Services\Check\Contracts\CheckItem;
 use App\Services\Check\Enums\CheckType;
+use App\Services\Check\Traits\RendersCheckMessage;
 use Illuminate\Support\Arr;
 use Livewire\Wireable;
 
 class CheckMessage implements Wireable
 {
+    use RendersCheckMessage;
+
     public readonly CheckType $check_type;
 
     private function __construct(
@@ -57,11 +60,6 @@ class CheckMessage implements Wireable
             'type' => $this->type,
             'text' => $this->text,
         ];
-    }
-
-    public function message(): string
-    {
-        return $this->check->message(['line' => $this->line_number, 'value' => $this->value, 'type' => $this->type]);
     }
 
 }

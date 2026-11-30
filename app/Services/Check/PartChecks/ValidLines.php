@@ -14,7 +14,8 @@ use MathPHP\LinearAlgebra\MatrixFactory;
 class ValidLines extends BaseCheck
 {
     public function __construct(
-        protected VectorMath $vector
+        protected VectorMath $vector,
+        protected ColourLookup $colours,
     ) {
     }
 
@@ -25,7 +26,7 @@ class ValidLines extends BaseCheck
             yield $this->error(PartError::LineInvalid, line_number: $line['line_number'], text: $line['text']);
         }
 
-        $codes = app(ColourLookup::class)->codes();
+        $codes = $this->colours->codes();
         foreach ($this->part->bodyLines()->whereIn('linetype', [0,1,2,3,4,5]) as $line) {
             if ($line['linetype'] == 0 && Arr::get($line, 'meta') != 'texmap_geometry') {
                 continue;
@@ -67,23 +68,16 @@ class ValidLines extends BaseCheck
                     if ($line['color'] != '24') {
                         yield $this->error(PartError::InvalidColoredLines, line_number: $line['line_number'], text: $line['text']);
                     }
-                    $points = MatrixFactory::create([
-                        [$line['x1'], $line['y1'], $line['z1']],
-                        [$line['x2'], $line['y2'], $line['z2']]
-                    ]);
+                    $points = $this->points($line, 2);
                     if ($points[0] == $points[1]) {
-                        yield $this->error(PartError::IdenticalPoints, line_number: $line['line_number']);
+                        yield $this->error(PartError::IdenticalPoints, line_number: $line['line_number'], text: $line['text']);
                     }
                     break;
                 case '3':
                     if ($line['color'] == '24') {
                         yield $this->error(PartError::InvalidColor24, line_number: $line['line_number'], text: $line['text']);
                     }
-                    $points = [
-                        [(float) $line['x1'], (float) $line['y1'], (float) $line['z1']],
-                        [(float) $line['x2'], (float) $line['y2'], (float) $line['z2']],
-                        [(float) $line['x3'], (float) $line['y3'], (float) $line['z3']],
-                    ];
+                    $points = $this->points($line, 3);
                     if ($points[0] == $points[1] ||
                         $points[1] == $points[2] ||
                         $points[2] == $points[0]
@@ -100,12 +94,7 @@ class ValidLines extends BaseCheck
                     if ($line['color'] == '24') {
                         yield $this->error(PartError::InvalidColor24, line_number: $line['line_number'], text: $line['text']);
                     }
-                    $points = [
-                        [(float) $line['x1'], (float) $line['y1'], (float) $line['z1']],
-                        [(float) $line['x2'], (float) $line['y2'], (float) $line['z2']],
-                        [(float) $line['x3'], (float) $line['y3'], (float) $line['z3']],
-                        [(float) $line['x4'], (float) $line['y4'], (float) $line['z4']],
-                    ];
+                    $points = $this->points($line, 4);
                     if ($points[0] == $points[1] ||
                         $points[1] == $points[2] ||
                         $points[2] == $points[3] ||
@@ -138,12 +127,7 @@ class ValidLines extends BaseCheck
                     if ($line['color'] != '24') {
                         yield $this->error(PartError::InvalidColoredLines, line_number: $line['line_number'], text: $line['text']);
                     }
-                    $points = MatrixFactory::create([
-                        [$line['x1'], $line['y1'], $line['z1']],
-                        [$line['x2'], $line['y2'], $line['z2']],
-                        [$line['x3'], $line['y3'], $line['z3']],
-                        [$line['x4'], $line['y4'], $line['z4']]
-                    ]);
+                    $points = $this->points($line, 4);
                     if ($points[0] == $points[1] ||
                         $points[2] == $points[3]) {
                         yield $this->error(PartError::IdenticalPoints, line_number: $line['line_number'], text: $line['text']);
@@ -151,5 +135,19 @@ class ValidLines extends BaseCheck
                     break;
             }
         }
+    }
+
+    /**
+     * The first $count points of a parsed line as [x, y, z] float triples.
+     *
+     * @param array<string, mixed> $line
+     * @return array<int, array{float, float, float}>
+     */
+    private function points(array $line, int $count): array
+    {
+        return array_map(
+            fn (int $n): array => [(float) $line["x{$n}"], (float) $line["y{$n}"], (float) $line["z{$n}"]],
+            range(1, $count),
+        );
     }
 }

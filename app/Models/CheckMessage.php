@@ -6,6 +6,7 @@ use App\Casts\CheckItemCast;
 use App\Collections\CheckMessageCollection;
 use App\Models\Traits\HasPart;
 use App\Services\Check\Enums\CheckType;
+use App\Services\Check\Traits\RendersCheckMessage;
 use Illuminate\Database\Eloquent\Attributes\CollectedBy;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -18,6 +19,7 @@ class CheckMessage extends Model
 {
     use HasPart;
     use HasFactory;
+    use RendersCheckMessage;
 
     /**
      * @return array{
@@ -55,11 +57,6 @@ class CheckMessage extends Model
                 return [$key => $check->isMultiLine() ? $check->multiLineHeader() : $check->description()];
             })
             ->all();
-    }
-
-    public function message(): string
-    {
-        return $this->check->message(['line' => $this->line_number, 'value' => $this->value, 'type' => $this->type]);
     }
 
 }

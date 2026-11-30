@@ -22,7 +22,7 @@ class CheckMessageFactory extends Factory
         };
         return [
             'part_id' => Part::factory(),
-            'error' => Arr::random($checkItems),
+            'check' => Arr::random($checkItems),
             'check_type' => $checkType,
         ];
     }
