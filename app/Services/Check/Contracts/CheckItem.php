@@ -12,6 +12,9 @@ interface CheckItem
 
     public function description(): string;
     public function label(): string;
-    public function message(): string;
+    /**
+     * @param array<string, int|string|null> $replace values for the :placeholders in the description
+     */
+    public function message(array $replace = []): string;
 
 }

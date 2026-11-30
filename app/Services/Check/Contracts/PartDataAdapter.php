@@ -27,7 +27,9 @@ interface PartDataAdapter
 
     public function preview(): ?string;
     public function previewRotation(): ?PreviewRotation;
+    public function hasInvalidPreview(): bool;
     public function history(): array;
+    public function hasInvalidHistory(): bool;
     public function invalidLines(): Collection;
     public function bodyLines(): Collection;
     public function subparts(): array;

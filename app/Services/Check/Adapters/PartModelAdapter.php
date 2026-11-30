@@ -107,6 +107,14 @@ class PartModelAdapter implements PartDataAdapter
         return $this->part->preview;
     }
 
+    /**
+     * A stored preview is cast to PreviewRotation or null, so it cannot be malformed.
+     */
+    public function hasInvalidPreview(): bool
+    {
+        return false;
+    }
+
     public function invalidLines(): Collection
     {
         return $this->parsedContent()
@@ -141,6 +149,14 @@ class PartModelAdapter implements PartDataAdapter
                 ])
             ->values()
             ->all();
+    }
+
+    /**
+     * Stored history comes from part_histories rows, so it has no malformed lines.
+     */
+    public function hasInvalidHistory(): bool
+    {
+        return false;
     }
 
     public function rawPart(): Part
