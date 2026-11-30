@@ -21,7 +21,7 @@ class UpdateZip implements ShouldQueue
      * @return void
      */
     public function __construct(
-        protected Part $part,
+        protected ?Part $part = null,
         protected ?string $oldfilename = null
     ) {
     }

@@ -13,7 +13,6 @@ use App\Services\Cache\CacheService;
 use App\Services\Part\SyncSubparts;
 use App\Services\Support\ZipFiles;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 
 class PostReleaseCleanup
 {
@@ -34,8 +33,7 @@ class PostReleaseCleanup
         $this->resetOfficialParts();
         $this->remarkUnofficialParts();
 
-        Storage::delete('library/unofficial/ldrawunf.zip');
-        $this->zipFiles->unofficialZip(Part::unofficial()->first());
+        $this->zipFiles->rebuildUnofficialZip();
 
         $this->refreshAffectedParts($release, $fixedIds);
 

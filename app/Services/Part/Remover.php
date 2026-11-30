@@ -4,6 +4,7 @@ namespace App\Services\Part;
 
 use App\Events\PartDeleted;
 use App\Jobs\CheckPart;
+use App\Jobs\UpdateZip;
 use App\Models\Part\Part;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -30,6 +31,10 @@ class Remover
             $part->delete();
             PartDeleted::dispatch($actor, $part->filename, $part->description);
         });
+
+        if ($part->isUnofficial()) {
+            UpdateZip::dispatch(null, $part->filename);
+        }
 
         $parents->each(function (Part $parent): void {
             $this->syncSubparts->loadSubparts($parent);

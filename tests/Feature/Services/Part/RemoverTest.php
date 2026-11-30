@@ -3,6 +3,7 @@
 use App\Enums\EventType;
 use App\Enums\PartType;
 use App\Jobs\CheckPart;
+use App\Jobs\UpdateZip;
 use App\Models\Part\Part;
 use App\Models\Part\PartEvent;
 use App\Models\User;
@@ -36,4 +37,5 @@ it('deletes a part, keeping a backup, and marks it missing in the parts that use
         ->deleted_filename->toBe('parts/s/1234s01.dat')
         ->and(Storage::allFiles('deleted/library/parts/s'))->toHaveCount(2);
     Queue::assertPushed(CheckPart::class);
+    Queue::assertPushed(UpdateZip::class);
 });

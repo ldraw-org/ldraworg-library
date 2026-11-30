@@ -5,6 +5,7 @@ namespace App\Services\Support;
 use App\Models\Part\Part;
 use App\Models\Part\PartRelease;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Spatie\TemporaryDirectory\TemporaryDirectory;
@@ -12,6 +13,20 @@ use ZipArchive;
 
 class ZipFiles
 {
+    public const string UNOFFICIAL_ZIP = 'library/unofficial/ldrawunf.zip';
+
+    protected const string UNOFFICIAL_ZIP_LOCK_KEY = 'unofficial_zip_write';
+
+    /**
+     * Outlasts a full rebuild, so the lock only expires if its holder dies.
+     */
+    protected const int UNOFFICIAL_ZIP_LOCK_TTL_SECONDS = 1800;
+
+    /**
+     * Below UpdateZip's 1800s timeout, so a waiting job fails cleanly rather than being killed.
+     */
+    protected const int UNOFFICIAL_ZIP_LOCK_BLOCK_SECONDS = 1700;
+
     public function partZip(Part $part): ?string
     {
         if (! $part->type->inPartsFolder()) {
@@ -40,40 +55,80 @@ class ZipFiles
         return $file ?: '';
     }
 
+    /**
+     * Applies one change to the unofficial zip in place, or rebuilds it if it is missing.
+     */
     public function unofficialZip(?Part $part = null, ?string $oldfilename = null): void
     {
-        $scratch = $this->newScratch();
-        $zip = new ZipArchive();
+        $this->withUnofficialZipLock(function () use ($part, $oldfilename): void {
+            if (! Storage::exists(self::UNOFFICIAL_ZIP)) {
+                $this->buildUnofficialZip();
 
-        if (Storage::exists('library/unofficial/ldrawunf.zip')) {
-            $zip->open(Storage::path('library/unofficial/ldrawunf.zip'));
+                return;
+            }
+
+            $scratch = $this->newScratch();
+            $zip = new ZipArchive();
+            $zip->open(Storage::path(self::UNOFFICIAL_ZIP));
             if (! is_null($oldfilename)) {
                 $zip->deleteName($oldfilename);
             }
             if (! is_null($part)) {
                 $this->addPartToZip($zip, $part, $scratch);
             }
-        } else {
-            Storage::put('library/unofficial/ldrawunf.zip', '');
-            $zip->open(Storage::path('library/unofficial/ldrawunf.zip'), ZipArchive::CREATE | ZipArchive::OVERWRITE);
-            $zip->addFile(Storage::path('library/official/CAreadme.txt'), 'CAreadme.txt');
-            $zip->addFile(Storage::path('library/official/CAlicense.txt'), 'CAlicense.txt');
-            $zip->addFile(Storage::path('library/official/CAlicense4.txt'), 'CAlicense4.txt');
 
-            Part::with('body')
-                ->select(['id', 'created_at', 'type', 'filename', 'header'])
-                ->unofficial()
-                ->orderBy('filename')
-                ->chunk(
-                    500,
-                    function (Collection $parts) use ($zip, $scratch) {
-                        $parts->each(fn (Part $part) => $this->addPartToZip($zip, $part, $scratch));
-                    }
-                );
-        }
+            // libzip writes to a temp file and renames it over the zip on close
+            $zip->close();
+            $scratch->delete();
+        });
+    }
 
+    /**
+     * Rebuilds the whole unofficial zip, keeping the current one downloadable until the new one replaces it.
+     */
+    public function rebuildUnofficialZip(): void
+    {
+        $this->withUnofficialZipLock(fn () => $this->buildUnofficialZip());
+    }
+
+    /**
+     * Serialises unofficial zip writers, so an in-place update cannot rename a stale zip over a fresh rebuild.
+     */
+    protected function withUnofficialZipLock(callable $callback): void
+    {
+        Cache::lock(self::UNOFFICIAL_ZIP_LOCK_KEY, self::UNOFFICIAL_ZIP_LOCK_TTL_SECONDS)
+            ->block(self::UNOFFICIAL_ZIP_LOCK_BLOCK_SECONDS, $callback);
+    }
+
+    protected function buildUnofficialZip(): void
+    {
+        $scratch = $this->newScratch();
+        // Built beside the live zip so the rename stays on one filesystem and is atomic
+        $buildPath = Storage::path(self::UNOFFICIAL_ZIP . '.building');
+        Storage::makeDirectory(dirname(self::UNOFFICIAL_ZIP));
+
+        $zip = new ZipArchive();
+        $zip->open($buildPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFile(Storage::path('library/official/CAreadme.txt'), 'CAreadme.txt');
+        $zip->addFile(Storage::path('library/official/CAlicense.txt'), 'CAlicense.txt');
+        $zip->addFile(Storage::path('library/official/CAlicense4.txt'), 'CAlicense4.txt');
+
+        Part::with('body')
+            ->select(['id', 'created_at', 'type', 'filename', 'header'])
+            ->unofficial()
+            ->orderBy('filename')
+            ->chunk(
+                500,
+                function (Collection $parts) use ($zip, $scratch) {
+                    $parts->each(fn (Part $part) => $this->addPartToZip($zip, $part, $scratch));
+                }
+            );
+
+        // Staged files are read here, so the scratch dir must outlive close().
         $zip->close();
         $scratch->delete();
+
+        rename($buildPath, Storage::path(self::UNOFFICIAL_ZIP));
     }
 
     public function releaseZips(PartRelease $release, array $extraFiles, string $notes, bool $includeLDConfig, string $path): void
