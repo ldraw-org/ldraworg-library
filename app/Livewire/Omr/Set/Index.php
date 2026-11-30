@@ -113,7 +113,7 @@ class Index extends BasicTable
                         fn (Builder $query, array $themeIds): Builder => $query->whereIn('sets.theme_id', $this->themeIdsWithin($themeIds)),
                     )),
                 Filter::make('year')
-                    ->schema([
+                    ->form([
                         TextInput::make('from')
                             ->label('Year from')
                             ->integer(),
