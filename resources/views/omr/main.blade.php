@@ -13,28 +13,26 @@
         <div class="rounded border border-gray-200 divide-y">
             <div class="text-lg font-bold bg-gray-200 p-2">What is this?</div>
             <p class="p-2">
-                The model repository is a database of files in the 'LDraw File Format' describing models that are released as sets by LEGO. 
-                It also includes a specification of how the files should be named and structured (the OMR specification). If you want your 
-                models to be submitted to this website, you first need to make sure your files are according the OMR spec. You can read 
-                the specification here. And here is a tutorial on how to make your LDraw files OMR compliant.
+                The model repository is a database of files in the 'LDraw File Format' describing models that are released as sets by LEGO.
+                It also includes a specification of how the files should be named and structured (found in the Documetation under OMR specification). If you want your
+                models to be submitted to this website, you first need to make sure your files are according the OMR spec.
             </p>
-        </div>    
+        </div>
         <div class="rounded border border-gray-200 divide-y">
             <div class="text-lg font-bold bg-gray-200 p-2">How to use this website?</div>
             <p class="p-2">
-                This website is made purely for organizing and accessing all the OMR files. This site is not meant to be used as a database 
-                for LEGO sets, there are a lot of better websites for that. If you're looking for an LDraw file for a specific set, 
-                you can enter the set number at the top search bar. If you just want to go through all available files and filter 
-                through them, you can go to the all files page.            
+                This website is made purely for organizing and accessing all the OMR files. This site is not meant to be used as a database
+                for LEGO sets, there are a lot of better websites for that. If you're looking for an LDraw file for a specific set,
+                you can enter the set number at the top search bar. If you just want to go through all available files and filter
+                through them, you can go to the Set List.
             </p>
         </div>
         <div class="rounded border border-gray-200 divide-y">
             <div class="text-lg font-bold bg-gray-200 p-2">How can I submit files?</div>
             <p class="p-2">
-                If you have LDraw files of official LEGO sets and you've made them OMR compliant, you can submit them at the LDraw forum. 
-                At the moment we don't have an onsite submit form.
+                If you have LDraw files of official LEGO sets and you've made them OMR compliant, you can submit them at the LDraw forum.
+                The OMR admin will download and add them here.
             </p>
         </div>
     </div>
 </x-layout.omr>
-  
