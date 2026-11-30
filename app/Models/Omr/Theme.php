@@ -3,30 +3,36 @@
 namespace App\Models\Omr;
 
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
-use Staudenmeir\LaravelAdjacencyList\Eloquent\HasRecursiveRelationships;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
+use Staudenmeir\LaravelAdjacencyList\Eloquent\HasRecursiveRelationships;
 
 #[Unguarded]
 class Theme extends Model
 {
     use HasRecursiveRelationships;
 
-    public function getCustomPaths()
+    /**
+     * @return list<array{name: string, column: string, separator: string}>
+     */
+    public function getCustomPaths(): array
     {
         return [
             [
                 'name' => 'theme_path',
                 'column' => 'name',
                 'separator' => ' > ',
-                'reverse' => true,
             ],
         ];
     }
 
-    public function displayString(): string
+    /**
+     * Full "Parent > Child" path of every theme, built in one recursive query.
+     *
+     * @return Collection<int, string>
+     */
+    public static function fullPaths(): Collection
     {
-        $t = $this->ancestorsAndSelf()->depthFirst()->get();
-
-        return $t[$t->count() - 1]->theme_path;
+        return static::tree()->pluck('theme_path', 'id');
     }
 }

@@ -4,7 +4,7 @@
         link="{{route('omr.sets.show', $model->set)}}"
         image="{{$model->getFirstMediaUrl('image', 'feed-image')}}"
     >
-        <div class="text-sm text-grey-500">
+        <div class="text-sm text-gray-500">
             {{$model->alt_model_name ?? 'Main Model'}}
         </div>
         <p>

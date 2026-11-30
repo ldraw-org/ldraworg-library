@@ -22,7 +22,7 @@ class Latest extends Component
      */
     public function render(): View|Closure|string
     {
-        $models = OmrModel::latest()->limit($this->limit)->get();
+        $models = OmrModel::with('user')->latest()->limit($this->limit)->get();
         return view('components.omr-model.latest', compact('models'));
     }
 }

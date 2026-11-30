@@ -7,7 +7,7 @@
             Welcome to the LDraw OMR, the 'Official Model Repository'. Here you can find LDraw files of official models released by LEGO.
         </p>
         <div class="text-lg font-bold rounded border border-gray-200 bg-gray-200 p-2">Latest Models</div>
-        <div class="grid grid-cols-5 space-x-2">            
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 items-stretch">
             <x-omr-model.latest />
         </div>
         <div class="rounded border border-gray-200 divide-y">
