@@ -43,10 +43,10 @@ class ValidLines extends BaseCheck
                         yield $this->error(PartError::DecimalPrecision, line_number: $line['line_number'], text: $line['text']);
                     }
                 }
-                if (preg_match('~\.\d*?0(\h|$)~', $line['text'])) {
+                if (preg_match('~\.(?!0(?:\h|$))\d*0(?=\h|$)~', $line['text'])) {
                     yield $this->error(PartError::TrailingZeros, line_number: $line['line_number'], text: $line['text']);
                 }
-                if (preg_match('~(?<=\h|^)-?0\d+\.?\d*(?=\h)~', $line['text'])) {
+                if (preg_match('~(?<=\h|^)-?0\d+\.?\d*(?=\h|$)~', $line['text'])) {
                     yield $this->error(PartError::LeadingZeros, line_number: $line['line_number'], text: $line['text']);
                 }
             }
@@ -56,7 +56,7 @@ class ValidLines extends BaseCheck
             switch ($line['linetype']) {
                 case '1':
                     if ($line['color'] == '24') {
-                        yield $this->error(PartError::InvalidLineColor, line_number: $line['line_number'], text: $line['text']);
+                        yield $this->error(PartError::InvalidColor24, line_number: $line['line_number'], text: $line['text']);
                     }
                     $matrix = MatrixFactory::create([
                         [$line['a'], $line['b'], $line['c'], $line['x1']],

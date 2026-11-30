@@ -6,6 +6,11 @@ use App\Enums\PartType;
 use App\Enums\PartTypeQualifier;
 use App\Models\LdrawColour;
 use App\Models\User;
+use App\Services\Check\CheckMessage;
+use App\Services\Check\Enums\PartError;
+use App\Services\Check\PartChecker;
+use App\Services\Check\PartChecks\ValidLines;
+use App\Services\Parser\ParsedPartCollection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -387,6 +392,29 @@ describe('part check', function () {
         'invalid, identical line points' => ["5 24 0 1 0 0 1 0 1 1 0 0 1 1", false],
         'invalid, identical control points' => ["5 24 0 1 0 0 -1 0 0 1 1 0 1 1", false],
    ]);
+
+    it('reports the specific ValidLines error', function (string $input, array $expected) {
+        $text = "0 Test\n0 Name: 123.dat\n0 BFC CERTIFY CCW\n{$input}";
+        $result = app(PartChecker::class)->runSingle(ValidLines::class, new ParsedPartCollection($text));
+
+        expect($result->map(fn (CheckMessage $message) => $message->check)->all())->toBe($expected);
+    })->with([
+        'type 1 colour 24' => ["1 24 0 0 0 1 0 0 0 1 0 0 0 1 test.dat", [PartError::InvalidColor24]],
+        'single zero after point' => ["3 16 1.0 0 0 0 1 0 -1 0 0", []],
+        'two zeros after point' => ["3 16 1.00 0 0 0 1 0 -1 0 0", [PartError::TrailingZeros]],
+        'trailing zero after digit' => ["3 16 1.10 0 0 0 1 0 -1 0 0", [PartError::TrailingZeros]],
+        'trailing zero on last coordinate' => ["3 16 1 0 0 0 1 0 1 0 0.50", [PartError::TrailingZeros]],
+        'leading zero mid line' => ["3 16 01 0 0 0 1 0 1 0 1", [PartError::LeadingZeros]],
+        'leading zero on last coordinate' => ["3 16 1 0 0 0 1 0 1 0 01", [PartError::LeadingZeros]],
+    ]);
+
+    it('reports trailing zeros once per line in a full check run', function () {
+        $text = "0 Test\n0 Name: 123.dat\n0 Author: Test User [TestUser]\n0 !LDRAW_ORG Unofficial_Part\n0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt\n0 BFC CERTIFY CCW\n0 !CATEGORY Brick\n3 16 1.10 0 0 0 1 0 -1 0 0";
+        $result = app(PartChecker::class)->run(new ParsedPartCollection($text));
+
+        expect($result->filter(fn (CheckMessage $message) => $message->check === PartError::TrailingZeros)->pluck('line_number')->all())
+            ->toBe([8]);
+    });
 
     test('check NoSelfReference', function (string $input, bool $expected) {
         $text = "0 Test\n0 Name: test.dat\n0 BFC CERTIFY CCW\n{$input}";
