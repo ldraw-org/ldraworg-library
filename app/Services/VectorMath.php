@@ -2,57 +2,62 @@
 
 namespace App\Services;
 
-use MathPHP\LinearAlgebra\Vector;
-
+/**
+ * Geometry for LDraw line checks on [x, y, z] float triples.
+ *
+ * Plain arithmetic in the same order as the MathPHP Vector operations it replaced, so results match
+ * exactly while avoiding an object allocation per operation (the main cost of checking large parts).
+ */
 class VectorMath
 {
-    public function triangleNormal(array $triangle): Vector
+    private float $maxPointAngle;
+    private float $minPointAngle;
+
+    public function __construct()
+    {
+        $this->maxPointAngle = (float) config('ldraw.check.max_point_angle');
+        $this->minPointAngle = (float) config('ldraw.check.min_point_angle');
+    }
+
+    /**
+     * @param array{array{float, float, float}, array{float, float, float}, array{float, float, float}} $triangle
+     * @return array{float, float, float}
+     */
+    public function triangleNormal(array $triangle): array
     {
         [$a, $b, $c] = $triangle;
-        $a = new Vector($a);
-        $b = new Vector($b);
-        $c = new Vector($c);
 
-        return $a->subtract($b)
-                 ->crossProduct($c->subtract($a))
-                 ->normalize();
+        return $this->normalize($this->crossProduct($this->subtract($a, $b), $this->subtract($c, $a)));
     }
 
     public function angleBetweenTriangles(array $triangle1, array $triangle2): float
     {
-        $n1 = $this->triangleNormal($triangle1);
-        $n2 = $this->triangleNormal($triangle2);
-        return $n1->angleBetween($n2, inDegrees: true);
+        return $this->angleBetween($this->triangleNormal($triangle1), $this->triangleNormal($triangle2));
     }
 
     public function angleAtVertex(array $p1, array $p2, array $p3): float
     {
-        $v1 = (new Vector($p1))->subtract(new Vector($p2));
-        $v2 = (new Vector($p3))->subtract(new Vector($p2));
-
-        return $v1->angleBetween($v2, inDegrees: true);
+        return $this->angleBetween($this->subtract($p1, $p2), $this->subtract($p3, $p2));
     }
 
     public function isConvexQuad(array $quad): bool
     {
         [$p1, $p2, $p3, $p4] = $quad;
 
-        $v1 = (new Vector($p2))->subtract(new Vector($p1));
-        $v2 = (new Vector($p3))->subtract(new Vector($p2));
-        $v3 = (new Vector($p4))->subtract(new Vector($p3));
-        $v4 = (new Vector($p1))->subtract(new Vector($p4));
+        $v1 = $this->subtract($p2, $p1);
+        $v2 = $this->subtract($p3, $p2);
+        $v3 = $this->subtract($p4, $p3);
+        $v4 = $this->subtract($p1, $p4);
 
-        $c1 = $v1->crossProduct($v2)->normalize();
-        $c2 = $v2->crossProduct($v3)->normalize();
-        $c3 = $v3->crossProduct($v4)->normalize();
-        $c4 = $v4->crossProduct($v1)->normalize();
+        $c1 = $this->normalize($this->crossProduct($v1, $v2));
+        $c2 = $this->normalize($this->crossProduct($v2, $v3));
+        $c3 = $this->normalize($this->crossProduct($v3, $v4));
+        $c4 = $this->normalize($this->crossProduct($v4, $v1));
 
-        $dot12 = $c1->dotProduct($c2);
-        $dot23 = $c2->dotProduct($c3);
-        $dot34 = $c3->dotProduct($c4);
-        $dot41 = $c4->dotProduct($c1);
-
-        return $dot12 > 0 && $dot23 > 0 && $dot34 > 0 && $dot41 > 0;
+        return $this->dotProduct($c1, $c2) > 0
+            && $this->dotProduct($c2, $c3) > 0
+            && $this->dotProduct($c3, $c4) > 0
+            && $this->dotProduct($c4, $c1) > 0;
     }
 
     public function hasColinearPoints(array $points): float|false
@@ -70,9 +75,9 @@ class VectorMath
             $angles[] = $this->angleAtVertex($points[3], $points[0], $points[1]);
         }
 
-        if (max($angles) > config('ldraw.check.max_point_angle')) {
+        if (max($angles) > $this->maxPointAngle) {
             return max($angles);
-        } elseif (min($angles) < config('ldraw.check.min_point_angle')) {
+        } elseif (min($angles) < $this->minPointAngle) {
             return min($angles);
         }
 
@@ -85,6 +90,57 @@ class VectorMath
         $tri12 = [$points[1], $points[2], $points[3]];
         $tri21 = [$points[0], $points[2], $points[3]];
         $tri22 = [$points[0], $points[1], $points[2]];
+
         return max($this->angleBetweenTriangles($tri11, $tri12), $this->angleBetweenTriangles($tri21, $tri22));
+    }
+
+    /**
+     * @return array{float, float, float}
+     */
+    private function subtract(array $a, array $b): array
+    {
+        return [$a[0] - $b[0], $a[1] - $b[1], $a[2] - $b[2]];
+    }
+
+    /**
+     * @return array{float, float, float}
+     */
+    private function crossProduct(array $a, array $b): array
+    {
+        return [
+            ($a[1] * $b[2]) - ($a[2] * $b[1]),
+            -(($a[0] * $b[2]) - ($a[2] * $b[0])),
+            ($a[0] * $b[1]) - ($a[1] * $b[0]),
+        ];
+    }
+
+    private function dotProduct(array $a, array $b): float
+    {
+        return $a[0] * $b[0] + $a[1] * $b[1] + $a[2] * $b[2];
+    }
+
+    private function length(array $a): float
+    {
+        return sqrt($a[0] ** 2 + $a[1] ** 2 + $a[2] ** 2);
+    }
+
+    /**
+     * @return array{float, float, float}
+     */
+    private function normalize(array $a): array
+    {
+        $length = $this->length($a);
+
+        return [$a[0] / $length, $a[1] / $length, $a[2] / $length];
+    }
+
+    /**
+     * Angle in degrees, with the cosine computed as MathPHP's cosine similarity does (1 - cosine distance).
+     */
+    private function angleBetween(array $a, array $b): float
+    {
+        $cosine = 1 - (1 - ($this->dotProduct($a, $b) / ($this->length($a) * $this->length($b))));
+
+        return rad2deg(acos($cosine));
     }
 }

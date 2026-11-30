@@ -13,10 +13,15 @@ use MathPHP\LinearAlgebra\MatrixFactory;
 
 class ValidLines extends BaseCheck
 {
+    private float $coplanarAngleError;
+    private float $coplanarAngleWarning;
+
     public function __construct(
         protected VectorMath $vector,
         protected ColourLookup $colours,
     ) {
+        $this->coplanarAngleError = (float) config('ldraw.check.coplanar_angle_error');
+        $this->coplanarAngleWarning = (float) config('ldraw.check.coplanar_angle_warning');
     }
 
     public function check(): iterable
@@ -117,9 +122,9 @@ class ValidLines extends BaseCheck
                     }
 
                     $angle = $this->vector->getMaxCoplanarAngle($points);
-                    if ($angle > config('ldraw.check.coplanar_angle_error')) {
+                    if ($angle > $this->coplanarAngleError) {
                         yield $this->error(PartError::QuadNotCoplanar, line_number: $line['line_number'], value: $angle, text: $line['text']);
-                    } elseif ($angle > config('ldraw.check.coplanar_angle_warning')) {
+                    } elseif ($angle > $this->coplanarAngleWarning) {
                         yield $this->error(PartWarning::WarningNotCoplanar, line_number: $line['line_number'], value: $angle, text: $line['text']);
                     }
                     break;
