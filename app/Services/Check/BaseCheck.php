@@ -2,12 +2,10 @@
 
 namespace App\Services\Check;
 
-use App\Models\Part\Part;
-use App\Services\Check\Contracts\CheckItem;
-use App\Services\Parser\ParsedPartCollection;
-use App\Services\Check\Contracts\PartDataAdapter;
-use App\Services\Check\Adapters\PartModelAdapter;
 use App\Services\Check\Adapters\ParsedPartAdapter;
+use App\Services\Check\Adapters\PartModelAdapter;
+use App\Services\Check\Contracts\CheckItem;
+use App\Services\Check\Contracts\PartDataAdapter;
 use InvalidArgumentException;
 use UnexpectedValueException;
 
@@ -17,17 +15,24 @@ abstract class BaseCheck
 
     protected PartDataAdapter $part;
 
+    /**
+     * @return array<class-string<PartDataAdapter>>
+     */
     protected function supports(): array
     {
         return [
-            Part::class,
-            ParsedPartCollection::class,
+            PartModelAdapter::class,
+            ParsedPartAdapter::class,
         ];
     }
 
-    public function run(Part|ParsedPartCollection $subject): CheckMessageCollection
+    public function run(PartDataAdapter $part): CheckMessageCollection
     {
-        $this->part = $this->resolveAdapter($subject);
+        if (! in_array($part::class, $this->supports(), true)) {
+            throw new InvalidArgumentException(class_basename(static::class) . ' does not support ' . class_basename($part));
+        }
+
+        $this->part = $part;
         $results = new CheckMessageCollection();
 
         foreach ($this->check() as $result) {
@@ -44,18 +49,6 @@ abstract class BaseCheck
     }
 
     abstract protected function check(): iterable;
-
-    protected function resolveAdapter(Part|ParsedPartCollection $subject): PartDataAdapter
-    {
-        if (! in_array($subject::class, $this->supports(), true)) {
-            throw new InvalidArgumentException(class_basename(static::class) . " does not support " . $subject::class);
-        }
-
-        return match (true) {
-            $subject instanceof Part => new PartModelAdapter($subject),
-            $subject instanceof ParsedPartCollection => new ParsedPartAdapter($subject),
-        };
-    }
 
     protected function error(CheckItem $check, ?int $line_number = null, ?string $value = null, ?string $type = null, ?string $text = null): CheckMessage
     {

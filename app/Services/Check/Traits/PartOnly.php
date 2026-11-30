@@ -2,15 +2,14 @@
 
 namespace App\Services\Check\Traits;
 
-use App\Models\Part\Part;
+use App\Services\Check\Adapters\PartModelAdapter;
 
-/* @property PartModelAdapter $part */
 trait PartOnly
 {
     protected function supports(): array
     {
         return [
-            Part::class,
+            PartModelAdapter::class,
         ];
     }
 }

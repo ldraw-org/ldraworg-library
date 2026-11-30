@@ -3,6 +3,8 @@
 namespace App\Services\Check;
 
 use App\Models\Part\Part;
+use App\Services\Check\Adapters\ParsedPartAdapter;
+use App\Services\Check\Adapters\PartModelAdapter;
 use App\Services\Check\Contracts\FilenameAwareCheck;
 use App\Services\Parser\ParsedPartCollection;
 
@@ -64,19 +66,24 @@ class PartChecker
         return $this->runChecks([$checkClass], $subject, $filename);
     }
 
+    /**
+     * @param array<class-string<BaseCheck>> $checkClasses
+     */
     protected function runChecks(array $checkClasses, Part|ParsedPartCollection $subject, ?string $filename = null): CheckMessageCollection
     {
         $results = new CheckMessageCollection();
+        // One adapter per run so a stored part's file is parsed once, not once per check
+        $part = $subject instanceof Part ? new PartModelAdapter($subject) : new ParsedPartAdapter($subject);
 
         foreach ($checkClasses as $checkClass) {
             /** @var BaseCheck $check */
-            $check = app($checkClass); // resolves dependencies via Laravel container
+            $check = app($checkClass);
 
             if ($check instanceof FilenameAwareCheck) {
                 $check->setFilename($filename);
             }
 
-            $results->push(...$check->run($subject));
+            $results->push(...$check->run($part));
 
             if ($check->stopOnError && $results->isNotEmpty()) {
                 break;

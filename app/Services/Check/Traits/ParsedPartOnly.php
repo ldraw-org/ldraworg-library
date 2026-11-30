@@ -2,15 +2,14 @@
 
 namespace App\Services\Check\Traits;
 
-use App\Services\Parser\ParsedPartCollection;
+use App\Services\Check\Adapters\ParsedPartAdapter;
 
-/* @property ParsedPartAdapter $part */
 trait ParsedPartOnly
 {
     protected function supports(): array
     {
         return [
-            ParsedPartCollection::class,
+            ParsedPartAdapter::class,
         ];
     }
 }

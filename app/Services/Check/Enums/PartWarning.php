@@ -17,7 +17,6 @@ enum PartWarning: string implements CheckItem, HasLabel
     case WarningStickerColor = 'warning.stickercolor';
     case WarningLicense = 'warning.license';
     case WarningDescriptionNumberSpaces = 'warning.descriptionnumbers';
-    case WarningDecimalPrecision = 'warning.decimalprecision';
     case WarningPreviewInvalid = 'warning.previewinvalid';
 
     public function type(): CheckType
@@ -28,8 +27,7 @@ enum PartWarning: string implements CheckItem, HasLabel
     public function isMultiLine(): bool
     {
         return match($this) {
-            self::WarningNotCoplanar,
-            self::WarningDecimalPrecision => true,
+            self::WarningNotCoplanar => true,
             default => false,
         };
     }
@@ -38,7 +36,6 @@ enum PartWarning: string implements CheckItem, HasLabel
     {
         return match($this) {
             self::WarningNotCoplanar => 'Quad is not coplanar',
-            self::WarningDecimalPrecision => 'Decimal precision exceeds library recommendation',
             default => null
         };
     }
@@ -51,7 +48,6 @@ enum PartWarning: string implements CheckItem, HasLabel
             self::WarningStickerColor => 'Ensure stickers that are not color 16 are applied to defined transparent surfaces',
             self::WarningLicense => 'Parts without CC BY 4.0 license may not be released',
             self::WarningDescriptionNumberSpaces => 'Number in description may need a leading space',
-            self::WarningDecimalPrecision => ':value decimal places exceeds the recommendation for :type in the library specification',
             self::WarningPreviewInvalid => 'PREVIEW line uses non-standard values, reverting to default',
         };
     }

@@ -4,9 +4,12 @@ namespace App\Services\Check\PartChecks;
 
 use App\Services\Check\BaseCheck;
 use App\Services\Check\Enums\PartError;
+use App\Services\Check\Traits\ParsedPartOnly;
 
 class ValidBodyMeta extends BaseCheck
 {
+    use ParsedPartOnly;
+
     public function check(): iterable
     {
         $invalidMeta = $this->part->bodyLines()

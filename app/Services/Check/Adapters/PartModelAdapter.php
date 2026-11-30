@@ -99,7 +99,7 @@ class PartModelAdapter implements PartDataAdapter
 
     public function preview(): ?string
     {
-        return $this->part->preview->commandString();
+        return $this->part->preview?->commandString();
     }
 
     public function previewRotation(): ?PreviewRotation

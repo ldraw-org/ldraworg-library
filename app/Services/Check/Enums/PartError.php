@@ -29,9 +29,7 @@ enum PartError: string implements CheckItem, HasLabel
     case InvalidLineType0 = 'line.invalidmeta';
     case InvalidLineColor = 'line.invalidcolor';
     case InvalidColoredLines = 'line.invalidcoloredlines';
-    case InvalidColor16 = 'line.invalidcolor16';
     case InvalidColor24 = 'line.invalidcolor24';
-    case InvalidLineNumbers = 'line.invalidnumbers';
     case RotationMatrixIsSingular = 'line.singular';
     case IdenticalPoints = 'line.identicalpoints';
     case PointsColinear = 'line.colinear';
@@ -82,9 +80,7 @@ enum PartError: string implements CheckItem, HasLabel
             self::InvalidLineType0,
             self::InvalidLineColor,
             self::InvalidColoredLines,
-            self::InvalidColor16,
             self::InvalidColor24,
-            self::InvalidLineNumbers,
             self::RotationMatrixIsSingular,
             self::IdenticalPoints,
             self::PointsColinear,
@@ -104,9 +100,7 @@ enum PartError: string implements CheckItem, HasLabel
             self::InvalidLineType0 => 'Invalid META command or comment without //',
             self::InvalidLineColor => 'Color code not in LDConfig.ldr',
             self::InvalidColoredLines => 'Linetypes 2 and 5 should only be color 24',
-            self::InvalidColor16 => 'Color code 16 not allowed for linetypes 2, 5',
             self::InvalidColor24 => 'Color code 24 not allowed for linetypes 1, 3, 4',
-            self::InvalidLineNumbers => 'Invalid number format',
             self::RotationMatrixIsSingular => 'Singular rotation matrix',
             self::IdenticalPoints => 'Identical points',
             self::PointsColinear => 'Points are colinear',
@@ -140,12 +134,10 @@ enum PartError: string implements CheckItem, HasLabel
             self::AuthorInvalid => 'Author line invalid or listed author is not registered with the LDraw.org Library',
             self::CircularReference => 'Has a self referring Type 1 line',
             self::BfcNotCcw => 'All parts must be BFC CERTIFY CCW',
-            self::LineInvalid,
-            self::InvalidLineNumbers => 'Line :line invalid',
+            self::LineInvalid => 'Line :line invalid',
             self::InvalidLineType0 => 'Line :line, invalid META command or comment without //',
             self::InvalidLineColor => 'Line :line, color code not in LDConfig.ldr',
             self::InvalidColoredLines => 'Line :line, linetypes 2 and 5 should only be color 24',
-            self::InvalidColor16 => 'Line :line, color code 16 not allowed for linetypes 2, 5',
             self::InvalidColor24 => 'Line :line, color code 24 not allowed for linetypes 1, 3, 4',
             self::RotationMatrixIsSingular => 'Line :line, singular rotation matrix',
             self::IdenticalPoints => 'Line :line, identical points',

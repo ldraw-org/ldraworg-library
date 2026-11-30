@@ -4,6 +4,8 @@ use App\Enums\PartCategory;
 use App\Enums\PartType;
 use App\Models\Part\Part;
 use App\Services\Parser\ParsedPartCollection;
+use App\Services\Check\CheckMessage;
+use App\Services\Check\Contracts\CheckItem;
 use App\Services\Check\PartChecker;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
@@ -21,14 +23,31 @@ use Illuminate\Support\Facades\File;
 
 pest()->extend(Tests\TestCase::class)->in('Feature');
 
-expect()->extend('toHaveCheckResult', function (bool $expected, string $check, ?string $filename = null) {
-    $result = app(PartChecker::class)->runSingle(
-        "App\\Services\\Check\\PartChecks\\{$check}",
-        new ParsedPartCollection($this->value),
-        $filename,
-    );
+/**
+ * Runs one part check on LDraw file text or a stored Part.
+ *
+ * $expected is true when the check passes, a CheckItem when it reports only that item,
+ * or the exact list of CheckItems it reports, in order.
+ *
+ * @param true|CheckItem|array<int, CheckItem> $expected
+ */
+expect()->extend('toHaveCheckResult', function (true|CheckItem|array $expected, string $check, ?string $filename = null) {
+    $checks = app(PartChecker::class)
+        ->runSingle(
+            "App\\Services\\Check\\PartChecks\\{$check}",
+            $this->value instanceof Part ? $this->value : new ParsedPartCollection($this->value),
+            $filename,
+        )
+        ->map(fn (CheckMessage $message) => $message->check)
+        ->all();
 
-    expect($result->isEmpty())->toBe($expected);
+    if ($expected instanceof CheckItem) {
+        expect($checks)->not->toBeEmpty()->each->toBe($expected);
+    } else {
+        expect($checks)->toBe($expected === true ? [] : $expected);
+    }
+
+    return $this;
 });
 
 /**
