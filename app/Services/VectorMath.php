@@ -88,12 +88,27 @@ class VectorMath
 
     public function getMaxCoplanarAngle(array $points): float
     {
+        return max($this->splitAngles($points));
+    }
+
+    /**
+     * The angle between the normals of the two triangles each diagonal splits a quad into,
+     * keyed by the vertex the diagonal starts from: 1 for the 2-4 diagonal, 0 for the 1-3 diagonal.
+     *
+     * @param list<array{float, float, float}> $points
+     * @return array{1: float, 0: float}
+     */
+    public function splitAngles(array $points): array
+    {
         $tri11 = [$points[0], $points[1], $points[3]];
         $tri12 = [$points[1], $points[2], $points[3]];
         $tri21 = [$points[0], $points[2], $points[3]];
         $tri22 = [$points[0], $points[1], $points[2]];
 
-        return max($this->angleBetweenTriangles($tri11, $tri12), $this->angleBetweenTriangles($tri21, $tri22));
+        return [
+            1 => $this->angleBetweenTriangles($tri11, $tri12),
+            0 => $this->angleBetweenTriangles($tri21, $tri22),
+        ];
     }
 
     /**
@@ -128,15 +143,6 @@ class VectorMath
             $c => QuadShape::Bowtie1243,
             default => QuadShape::ConcaveSplit24,
         };
-    }
-
-    /**
-     * @param array{float, float, float} $a
-     * @param array{float, float, float} $b
-     */
-    public function distance(array $a, array $b): float
-    {
-        return $this->length($this->subtract($a, $b));
     }
 
     /**

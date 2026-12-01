@@ -62,9 +62,15 @@ it('fixes the line', function (string $line, array $expected) {
         '4 16 1 0 0 0 1 0 -1 0 0 0 0.5 0',
         ['3 16 0 1 0 -1 0 0 0 0.5 0', '3 16 0 1 0 0 0.5 0 1 0 0'],
     ],
-    'non-coplanar quad, split along the shorter diagonal' => [
+    // Normals meet at 36.87° split along 2-4 and 35.26° along 1-3
+    'non-coplanar quad, split along 2-4 for the larger angle' => [
         '4 16 1 1 0 1 -1 0 -1 -1 0 -1 1 1',
-        ['3 16 1 1 0 1 -1 0 -1 -1 0', '3 16 1 1 0 -1 -1 0 -1 1 1'],
+        ['3 16 1 -1 0 -1 -1 0 -1 1 1', '3 16 1 -1 0 -1 1 1 1 1 0'],
+    ],
+    // Normals meet at 36.87° split along 1-3 and 35.26° along 2-4
+    'non-coplanar quad, split along 1-3 for the larger angle' => [
+        '4 16 1 1 0 1 -1 0 -1 -1 1 -1 1 0',
+        ['3 16 1 1 0 1 -1 0 -1 -1 1', '3 16 1 1 0 -1 -1 1 -1 1 0'],
     ],
     'texmap fallback geometry keeps its prefix' => ['0 !: 2 16 1 0 0 0 1 0', ['0 !: 2 24 1 0 0 0 1 0']],
 ]);

@@ -3,7 +3,8 @@
 namespace App\Services\Check\Fixers;
 
 /**
- * Splits a non-coplanar quad into two triangles along its shorter diagonal, keeping its winding.
+ * Splits a non-coplanar quad into two triangles, keeping its winding, along the diagonal whose
+ * triangles' normals meet at the larger angle.
  */
 class SplitNonCoplanarQuad extends QuadFixer
 {
@@ -17,10 +18,8 @@ class SplitNonCoplanarQuad extends QuadFixer
     public function fix(string $line): array
     {
         $tokens = $this->quadTokens($line);
-        $points = $this->points($tokens);
+        $angles = $this->vector->splitAngles($this->points($tokens));
 
-        $from = $this->vector->distance($points[0], $points[2]) <= $this->vector->distance($points[1], $points[3]) ? 0 : 1;
-
-        return $this->splitFrom($tokens, $from);
+        return $this->splitFrom($tokens, $angles[1] > $angles[0] ? 1 : 0);
     }
 }
