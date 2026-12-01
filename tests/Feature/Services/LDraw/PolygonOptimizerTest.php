@@ -111,6 +111,27 @@ it('puts an area at its first line and keeps the other lines in place', function
         ->and(array_slice($lines, 2))->toBe(['1 16 5 0 0 1 0 0 0 1 0 0 0 1 stud.dat', '0 // right']);
 });
 
+it('optimizes texmap fallback geometry within its fallback section', function () {
+    $lines = optimizedBodyLines(implode("\n", [
+        '4 16 -1 0 0 0 0 0 0 1 0 -1 1 0',
+        '0 !TEXMAP START PLANAR 0 0 0 1 0 0 0 1 0 test.png',
+        '0 !: 4 16 0 0 0 2 0 0 2 1 0 0 1 0',
+        '0 !TEXMAP FALLBACK',
+        '4 16 0 0 0 1 0 0 1 1 0 0 1 0',
+        '4 16 1 0 0 2 0 0 2 1 0 1 1 0',
+        '0 !TEXMAP END',
+    ]));
+
+    expect(array_slice($lines, 0, 4))->toBe([
+        '4 16 -1 0 0 0 0 0 0 1 0 -1 1 0',
+        '0 !TEXMAP START PLANAR 0 0 0 1 0 0 0 1 0 test.png',
+        '0 !: 4 16 0 0 0 2 0 0 2 1 0 0 1 0',
+        '0 !TEXMAP FALLBACK',
+    ])
+        ->and(canonicalPolygons([$lines[4]]))->toBe(['4 16 0 0 0 2 0 0 2 1 0 0 1 0'])
+        ->and(array_slice($lines, 5))->toBe(['0 !TEXMAP END']);
+});
+
 it('leaves polygons that cannot join an area unchanged', function (array $body) {
     expect(optimizedBodyLines(implode("\n", $body)))->toBe($body);
 })->with([

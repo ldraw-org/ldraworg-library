@@ -10,14 +10,15 @@ use App\Services\VectorMath;
  * Re-optimises the triangles and quads of each flat, single-colour area of an LDraw file into fewer,
  * better-shaped polygons, keeping every vertex other lines touch so no T-junctions appear.
  *
- * An area is the type 3 and 4 lines joined by shared edges with the same colour, clip state and winding,
+ * An area is the type 3 and 4 lines joined by shared edges with the same colour, clip state, texmap
+ * fallback section (so fallback geometry stays between its FALLBACK and END) and winding,
  * all within the plane distance and coplanar angle of the area's first polygon. Areas are found by
  * geometry, so line order doesn't matter: an area's new polygons go at its first line and its other
  * lines are dropped. No vertex is added and every coordinate keeps its original text.
  *
- * Not optimised, and their vertices pinned: texmap geometry, colour 24, lines the checker would reject,
- * and anything under a different clip state. Type 2 and 5 lines pin their vertices, and an edge line on
- * a shared edge splits the area there. Subfile geometry is not resolved.
+ * Not optimised, and their vertices pinned: textured geometry (texmap START to FALLBACK or END, NEXT,
+ * and "0 !:" lines), colour 24, and lines the checker would reject. Type 2 and 5 lines pin their
+ * vertices, and an edge line on a shared edge splits the area there. Subfile geometry is not resolved.
  */
 class PolygonOptimizer
 {
@@ -51,8 +52,8 @@ class PolygonOptimizer
     /** @var list<string> */
     private array $polygonColour = [];
 
-    /** @var list<bool> */
-    private array $polygonNoClip = [];
+    /** @var list<int> clip state and texmap fallback section: polygons only share an area within one */
+    private array $polygonContext = [];
 
     /** @var list<list<int>> */
     private array $polygonVertices = [];
@@ -105,6 +106,8 @@ class PolygonOptimizer
         $inTexmap = false;
         $texmapNext = false;
         $noClip = false;
+        $texmapBlocks = 0;
+        $fallbackSection = 0;
 
         foreach ($lines as $lineNumber => $line) {
             $tokens = explode(' ', $line);
@@ -114,29 +117,30 @@ class PolygonOptimizer
             if ($tokens[0] === '0') {
                 $command = strtoupper(implode(' ', array_slice($tokens, 1, 2)));
                 match (true) {
-                    $command === '!TEXMAP START' => $inTexmap = true,
+                    $command === '!TEXMAP START' => [$inTexmap, $texmapBlocks] = [true, $texmapBlocks + 1],
                     $command === '!TEXMAP NEXT' => $texmapNext = true,
-                    $command === '!TEXMAP END' => $inTexmap = false,
+                    $command === '!TEXMAP FALLBACK' => [$inTexmap, $fallbackSection] = [false, $texmapBlocks],
+                    $command === '!TEXMAP END' => [$inTexmap, $fallbackSection] = [false, 0],
                     $command === 'BFC NOCLIP' => $noClip = true,
                     str_starts_with($command, 'BFC CLIP') => $noClip = false,
                     default => null,
                 };
 
                 if (($tokens[1] ?? null) === '!:') {
-                    $this->indexGeometry(array_slice($tokens, 2), $lineNumber, $noClip, false);
+                    $this->indexGeometry(array_slice($tokens, 2), $lineNumber, 0, false);
                 }
 
                 continue;
             }
 
-            $this->indexGeometry($tokens, $lineNumber, $noClip, ! $isTexmapLine);
+            $this->indexGeometry($tokens, $lineNumber, 2 * $fallbackSection + (int) $noClip, ! $isTexmapLine);
         }
     }
 
     /**
      * @param list<string> $tokens
      */
-    private function indexGeometry(array $tokens, int $lineNumber, bool $noClip, bool $canOptimize): void
+    private function indexGeometry(array $tokens, int $lineNumber, int $context, bool $canOptimize): void
     {
         $vertexCount = match ($tokens[0]) {
             '2' => 2,
@@ -168,7 +172,7 @@ class PolygonOptimizer
         if ($canOptimize && in_array($tokens[0], ['3', '4'], true) && $tokens[1] !== '24' && $this->isValidPolygon($vertices)) {
             $this->polygonLine[] = $lineNumber;
             $this->polygonColour[] = $tokens[1];
-            $this->polygonNoClip[] = $noClip;
+            $this->polygonContext[] = $context;
             $this->polygonVertices[] = $vertices;
 
             return;
@@ -217,7 +221,7 @@ class PolygonOptimizer
                         $neighbour = $sharing[0] === $area[$i] ? $sharing[1] : $sharing[0];
                         if (! isset($areaOf[$neighbour])
                             && $this->polygonColour[$neighbour] === $this->polygonColour[$seed]
-                            && $this->polygonNoClip[$neighbour] === $this->polygonNoClip[$seed]
+                            && $this->polygonContext[$neighbour] === $this->polygonContext[$seed]
                             && in_array([$b, $a], $this->directedEdges($neighbour), true)
                             && $this->fitsPlane($neighbour, $normal, $origin)
                         ) {
@@ -463,7 +467,7 @@ class PolygonOptimizer
         $this->lockedEdges = [];
         $this->polygonLine = [];
         $this->polygonColour = [];
-        $this->polygonNoClip = [];
+        $this->polygonContext = [];
         $this->polygonVertices = [];
     }
 }
