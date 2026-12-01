@@ -4,6 +4,7 @@ use App\Livewire\Tracker\PartFileCheck;
 use App\Models\Part\Part;
 use App\Services\Check\CheckMessage;
 use App\Services\Check\Enums\PartError;
+use App\Models\LdrawColour;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -11,7 +12,10 @@ use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
-function checkedPartUpload(string $filename): UploadedFile
+/**
+ * @param list<string> $body
+ */
+function checkedPartUpload(string $filename, array $body = []): UploadedFile
 {
     User::factory()->create(['name' => 'TestUser', 'realname' => 'Test User']);
 
@@ -21,6 +25,7 @@ function checkedPartUpload(string $filename): UploadedFile
         '0 Author: Test User [TestUser]',
         '0 !LDRAW_ORG Unofficial_Part',
         '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
+        ...$body,
     ]));
 }
 
@@ -52,4 +57,27 @@ it('refuses files that are not LDraw text files', function () {
         ->fillForm(['partfile' => UploadedFile::fake()->createWithContent('texture.png', uncompressedTexmapPng())])
         ->assertHasErrors(['data.partfile'])
         ->assertSet('messages', null);
+});
+
+it('fixes the fixable errors and downloads the fixed file', function () {
+    LdrawColour::factory()->create(['code' => '16']);
+
+    $component = Livewire::test(PartFileCheck::class)
+        ->fillForm(['partfile' => checkedPartUpload('3001.dat', ['3 16 0.123456 0 0 0 1 0 -1 0 0'])])
+        ->assertSee('1 error can be fixed automatically')
+        ->call('fixErrors')
+        ->assertFileDownloaded('3001.dat')
+        ->assertSee('3001.dat after fixing');
+
+    expect($component->get('fixedMessages')->map(fn (CheckMessage $message) => $message->check))
+        ->not->toContain(PartError::DecimalPrecision);
+});
+
+it('offers no fix when no error can be fixed', function () {
+    Livewire::test(PartFileCheck::class)
+        ->fillForm(['partfile' => checkedPartUpload('3001a.dat')])
+        ->assertDontSee('Fix errors and download')
+        ->call('fixErrors')
+        ->assertNoFileDownloaded()
+        ->assertSet('fixedMessages', null);
 });

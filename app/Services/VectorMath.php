@@ -95,6 +95,80 @@ class VectorMath
     }
 
     /**
+     * Newell's normal of a polygon: unnormalized, with a length of twice its area. Its direction follows the
+     * polygon's winding; for a self-intersecting polygon it follows the larger lobe and is zero when they balance.
+     *
+     * @param list<array{float, float, float}> $points
+     * @return array{float, float, float}
+     */
+    public function newellNormal(array $points): array
+    {
+        $normal = [0.0, 0.0, 0.0];
+        $count = count($points);
+
+        foreach ($points as $i => $current) {
+            $next = $points[($i + 1) % $count];
+            $normal[0] += ($current[1] - $next[1]) * ($current[2] + $next[2]);
+            $normal[1] += ($current[2] - $next[2]) * ($current[0] + $next[0]);
+            $normal[2] += ($current[0] - $next[0]) * ($current[1] + $next[1]);
+        }
+
+        return $normal;
+    }
+
+    /**
+     * Indexes of the polygon's vertices that turn against its overall winding.
+     *
+     * @param list<array{float, float, float}> $points
+     * @return list<int>
+     */
+    public function reflexVertices(array $points): array
+    {
+        $normal = $this->newellNormal($points);
+        $count = count($points);
+        $reflex = [];
+
+        foreach ($points as $i => $vertex) {
+            $turn = $this->crossProduct(
+                $this->subtract($vertex, $points[($i + $count - 1) % $count]),
+                $this->subtract($points[($i + 1) % $count], $vertex),
+            );
+
+            if ($this->dotProduct($turn, $normal) < 0) {
+                $reflex[] = $i;
+            }
+        }
+
+        return $reflex;
+    }
+
+    /**
+     * @param array{float, float, float} $a
+     * @param array{float, float, float} $b
+     */
+    public function dot(array $a, array $b): float
+    {
+        return $this->dotProduct($a, $b);
+    }
+
+    /**
+     * @param array{float, float, float} $a
+     * @param array{float, float, float} $b
+     */
+    public function distance(array $a, array $b): float
+    {
+        return $this->length($this->subtract($a, $b));
+    }
+
+    /**
+     * @param array{float, float, float} $a
+     */
+    public function magnitude(array $a): float
+    {
+        return $this->length($a);
+    }
+
+    /**
      * @return array{float, float, float}
      */
     private function subtract(array $a, array $b): array

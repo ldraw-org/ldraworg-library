@@ -13,6 +13,11 @@ use MathPHP\LinearAlgebra\MatrixFactory;
 
 class ValidLines extends BaseCheck
 {
+    public const DECIMAL_PRECISION_PATTERN = '~\.\d{6,}~';
+    // One zero straight after the point (1.0) is allowed
+    public const TRAILING_ZEROS_PATTERN = '~\.(?!0(?:\h|$))\d*0(?=\h|$)~';
+    public const LEADING_ZEROS_PATTERN = '~(?<=\h|^)-?0\d+\.?\d*(?=\h|$)~';
+
     private float $coplanarAngleError;
     private float $coplanarAngleWarning;
 
@@ -41,13 +46,13 @@ class ValidLines extends BaseCheck
                 $line = $line['line'];
             }
             if ($line['linetype'] != 0) {
-                if (preg_match('~\.\d{6,}~', $line['text'])) {
+                if (preg_match(self::DECIMAL_PRECISION_PATTERN, $line['text'])) {
                     yield $this->error(PartError::DecimalPrecision, line_number: $line['line_number'], text: $line['text']);
                 }
-                if (preg_match('~\.(?!0(?:\h|$))\d*0(?=\h|$)~', $line['text'])) {
+                if (preg_match(self::TRAILING_ZEROS_PATTERN, $line['text'])) {
                     yield $this->error(PartError::TrailingZeros, line_number: $line['line_number'], text: $line['text']);
                 }
-                if (preg_match('~(?<=\h|^)-?0\d+\.?\d*(?=\h|$)~', $line['text'])) {
+                if (preg_match(self::LEADING_ZEROS_PATTERN, $line['text'])) {
                     yield $this->error(PartError::LeadingZeros, line_number: $line['line_number'], text: $line['text']);
                 }
             }

@@ -44,7 +44,11 @@ class ImprovedParser
         return preg_replace('#\R#us', "\n", $text);
     }
 
-    public function parse(string $text): Collection
+    /**
+     * The text parse() numbers its lines from: UTF-8, trimmed, unix line endings, with empty comments
+     * blanked and runs of blank lines squashed to one.
+     */
+    public static function normalize(string $text): string
     {
         $text = self::fixEncoding($text);
         $text = trim($text);
@@ -52,7 +56,12 @@ class ImprovedParser
         // Squish spaces
         $text = preg_replace('~^0(?:\h+//)?\h*$~m', '', $text);
         // Squish new lines
-        $text = preg_replace('#\n{3,}#us', "\n\n", $text);
+        return preg_replace('#\n{3,}#us', "\n\n", $text);
+    }
+
+    public function parse(string $text): Collection
+    {
+        $text = self::normalize($text);
         if ($text == '') {
             return collect([]);
         }

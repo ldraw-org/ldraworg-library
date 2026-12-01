@@ -2,8 +2,10 @@
 
 namespace App\Livewire\Tracker;
 
+use App\Services\Check\CheckMessage;
 use App\Services\Check\CheckMessageCollection;
 use App\Services\Check\PartChecker;
+use App\Services\Check\PartFixer;
 use App\Services\LDraw\LDrawFile;
 use App\Services\Parser\ParsedPartCollection;
 use Filament\Forms\Components\FileUpload;
@@ -11,15 +13,18 @@ use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Runs the part checks on a single uploaded file without submitting it.
  *
  * @property Schema $form
+ * @property int $fixableCount
  */
 class PartFileCheck extends Component implements HasSchemas
 {
@@ -33,6 +38,10 @@ class PartFileCheck extends Component implements HasSchemas
 
     #[Locked]
     public ?CheckMessageCollection $messages = null;
+
+    /** Check results for the fixed file, once the user has fixed it */
+    #[Locked]
+    public ?CheckMessageCollection $fixedMessages = null;
 
     public function mount(): void
     {
@@ -55,10 +64,39 @@ class PartFileCheck extends Component implements HasSchemas
             ->statePath('data');
     }
 
+    #[Computed]
+    public function fixableCount(): int
+    {
+        $fixer = app(PartFixer::class);
+
+        return $this->messages?->filter(fn (CheckMessage $message): bool => $fixer->isFixable($message))->count() ?? 0;
+    }
+
+    public function fixErrors(PartFixer $fixer, PartChecker $checker): ?StreamedResponse
+    {
+        $file = $this->uploadedPartFile();
+
+        if (is_null($file) || $this->fixableCount === 0) {
+            return null;
+        }
+
+        $fixed = $fixer->fix($file->contents);
+        $this->fixedMessages = $checker->run(new ParsedPartCollection($fixed), $file->filename);
+
+        return response()->streamDownload(
+            function () use ($fixed): void {
+                echo $fixed;
+            },
+            $file->filename,
+            ['Content-Type' => 'text/plain'],
+        );
+    }
+
     protected function checkFile(mixed $upload): void
     {
         $this->checkedFilename = null;
         $this->messages = null;
+        $this->fixedMessages = null;
 
         if (! $upload instanceof TemporaryUploadedFile) {
             return;
@@ -74,6 +112,19 @@ class PartFileCheck extends Component implements HasSchemas
 
         $this->checkedFilename = $file->filename;
         $this->messages = app(PartChecker::class)->run(new ParsedPartCollection($file->contents), $file->filename);
+    }
+
+    protected function uploadedPartFile(): ?LDrawFile
+    {
+        $upload = $this->form->getState()['partfile'] ?? null;
+
+        if (! $upload instanceof TemporaryUploadedFile) {
+            return null;
+        }
+
+        $file = LDrawFile::fromUploadedFile($upload);
+
+        return $file->mimetype === 'text/plain' ? $file : null;
     }
 
     #[Layout('components.layout.tracker')]
