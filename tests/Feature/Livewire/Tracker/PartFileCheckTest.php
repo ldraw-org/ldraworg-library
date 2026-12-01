@@ -65,7 +65,7 @@ it('fixes the fixable errors and downloads the fixed file', function () {
     $component = Livewire::test(PartFileCheck::class)
         ->fillForm(['partfile' => checkedPartUpload('3001.dat', ['3 16 0.123456 0 0 0 1 0 -1 0 0'])])
         ->assertSee('1 error can be fixed automatically')
-        ->call('fixErrors')
+        ->call('processFile')
         ->assertFileDownloaded('3001.dat')
         ->assertSee('3001.dat after fixing');
 
@@ -81,7 +81,7 @@ it('keeps a file with thousands of line errors small in its state', function () 
         ->fillForm(['partfile' => checkedPartUpload('3001.dat', $lines)])
         ->assertSee('…and 70 more')
         ->assertSee('120 errors can be fixed automatically')
-        ->call('fixErrors')
+        ->call('processFile')
         ->assertFileDownloaded('3001.dat');
 
     expect($component->get('messages')->where('check', PartError::DecimalPrecision))->toHaveCount(50);
@@ -91,7 +91,49 @@ it('offers no fix when no error can be fixed', function () {
     Livewire::test(PartFileCheck::class)
         ->fillForm(['partfile' => checkedPartUpload('3001a.dat')])
         ->assertDontSee('Fix errors and download')
-        ->call('fixErrors')
+        ->call('processFile')
         ->assertNoFileDownloaded()
         ->assertSet('fixedMessages', null);
+});
+
+it('optimizes the polygons when ticked and downloads the optimized file', function () {
+    LdrawColour::factory()->create(['code' => '16']);
+    $upload = checkedPartUpload('3001.dat', ['4 16 0 0 0 1 0 0 1 1 0 0 1 0', '4 16 1 0 0 2 0 0 2 1 0 1 1 0']);
+
+    Livewire::test(PartFileCheck::class)
+        ->fillForm(['partfile' => $upload])
+        ->assertDontSee('Optimize and download')
+        ->fillForm(['optimize' => true])
+        ->assertSee('Optimize and download')
+        ->call('processFile')
+        ->assertFileDownloaded('3001.dat', implode("\r\n", [
+            '0 Brick  2 x  4',
+            '0 Name: 3001.dat',
+            '0 Author: Test User [TestUser]',
+            '0 !LDRAW_ORG Unofficial_Part',
+            '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
+            '4 16 0 0 0 2 0 0 2 1 0 0 1 0',
+        ]) . "\r\n")
+        ->assertSee('3001.dat after optimizing');
+});
+
+it('fixes the errors before optimizing the polygons', function () {
+    LdrawColour::factory()->create(['code' => '16']);
+    LdrawColour::factory()->create(['code' => '24']);
+    // Only once colour 24 is fixed to 16 can the two quads merge
+    $upload = checkedPartUpload('3001.dat', ['4 24 0 0 0 1 0 0 1 1 0 0 1 0', '4 16 1 0 0 2 0 0 2 1 0 1 1 0']);
+
+    Livewire::test(PartFileCheck::class)
+        ->fillForm(['partfile' => $upload, 'optimize' => true])
+        ->assertSee('Fix errors, optimize and download')
+        ->call('processFile')
+        ->assertFileDownloaded('3001.dat', implode("\r\n", [
+            '0 Brick  2 x  4',
+            '0 Name: 3001.dat',
+            '0 Author: Test User [TestUser]',
+            '0 !LDRAW_ORG Unofficial_Part',
+            '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
+            '4 16 0 0 0 2 0 0 2 1 0 0 1 0',
+        ]) . "\r\n")
+        ->assertSee('3001.dat after fixing and optimizing');
 });
