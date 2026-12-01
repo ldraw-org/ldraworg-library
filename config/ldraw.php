@@ -48,4 +48,10 @@ return [
         'coplanar_angle_warning' => 1.0,
     ],
 
+    // Polygon optimizer limits
+    'optimize' => [
+        // Furthest, in LDU, a vertex may be from an area's plane for its polygon to join the area
+        'plane_distance' => 0.001,
+    ],
+
 ];
