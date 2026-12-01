@@ -40,6 +40,9 @@ it('fixes the line', function (string $line, array $expected) {
     'leading zero on colour' => ['3 016 1 0 0 0 1 0 -1 0 0', ['3 16 1 0 0 0 1 0 -1 0 0']],
     'type 2 colour' => ['2 16 1 0 0 0 1 0', ['2 24 1 0 0 0 1 0']],
     'type 5 colour' => ['5 16 0 1 0 0 -1 0 1 0 0 -1 0 0', ['5 24 0 1 0 0 -1 0 1 0 0 -1 0 0']],
+    'type 1 colour 24' => ['1 24 0 0 0 1 0 0 0 1 0 0 0 1 test.dat', ['1 16 0 0 0 1 0 0 0 1 0 0 0 1 test.dat']],
+    'type 3 colour 24' => ['3 24 1 0 0 0 1 0 -1 0 0', ['3 16 1 0 0 0 1 0 -1 0 0']],
+    'type 4 colour 24' => ['4 24 1 1 0 1 -1 0 -1 -1 0 -1 1 0', ['4 16 1 1 0 1 -1 0 -1 -1 0 -1 1 0']],
     'quad with repeated vertex 2' => ['4 16 1 1 0 1 1 0 -1 -1 0 -1 1 0', ['3 16 1 1 0 -1 -1 0 -1 1 0']],
     'quad with repeated first and last vertex' => ['4 16 1 1 0 1 -1 0 -1 -1 0 1 1 0', ['3 16 1 -1 0 -1 -1 0 1 1 0']],
     'quad with a straight vertex' => ['4 16 1 0 0 0 -0.0001 0 -1 0 0 0 1 0', ['3 16 1 0 0 -1 0 0 0 1 0']],
@@ -78,7 +81,7 @@ it('fixes the line', function (string $line, array $expected) {
 it('leaves errors without a safe fix alone', function (string $line) {
     expect(fixedBodyLines($line))->toBe([$line]);
 })->with([
-    'colour 24 on a triangle' => ['3 24 1 0 0 0 1 0 -1 0 0'],
+    'colour not in LDConfig' => ['3 30000 1 0 0 0 1 0 -1 0 0'],
     'quad with opposite corners meeting' => ['4 16 1 1 0 1 -1 0 1 1 0 -1 1 0'],
     'degenerate triangle' => ['3 16 0 0 0 0 0 0 1 1 0'],
     'degenerate edge line' => ['2 24 0 0 1.234 0 0 1.234'],
@@ -104,7 +107,7 @@ it('replaces only the fixed lines of a file', function () {
 it('reports only the errors it can fix as fixable', function () {
     $text = FIXER_TEST_HEADER . implode("\n", [
         '3 16 0.123456 0 0 0 1 0 -1 0 0',
-        '3 24 1 0 0 0 1 0 -1 0 0',
+        '3 30000 1 0 0 0 1 0 -1 0 0',
         '4 16 1 1 0 1 -1 0 1 1 0 -1 1 0',
     ]);
     $fixer = app(PartFixer::class);
@@ -116,7 +119,7 @@ it('reports only the errors it can fix as fixable', function () {
 
     expect($fixability)->toBe([
         PartError::DecimalPrecision->value => true,
-        PartError::InvalidColor24->value => false,
+        PartError::InvalidLineColor->value => false,
         PartError::IdenticalPoints->value => false,
     ]);
 });

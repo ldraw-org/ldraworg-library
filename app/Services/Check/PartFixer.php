@@ -26,6 +26,7 @@ class PartFixer
         PartError::TrailingZeros->value => Fixers\FormatNumbers::class,
         PartError::LeadingZeros->value => Fixers\FormatNumbers::class,
         PartError::InvalidColoredLines->value => Fixers\SetEdgeLineColour::class,
+        PartError::InvalidColor24->value => Fixers\SetMainColour::class,
         PartError::IdenticalPoints->value => Fixers\QuadToTriangle::class,
         PartError::PointsColinear->value => Fixers\QuadToTriangle::class,
         PartError::QuadNotConvex->value => Fixers\RepairNonConvexQuad::class,
