@@ -27,6 +27,9 @@
                                             {{ $line }}
                                         </div>
                                     @endforeach
+                                    @if($item['moreLines'] > 0)
+                                        <div class="italic">…and {{ number_format($item['moreLines']) }} more</div>
+                                    @endif
                                 @endif
                             </div>
                         </x-accordion>

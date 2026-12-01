@@ -73,6 +73,20 @@ it('fixes the fixable errors and downloads the fixed file', function () {
         ->not->toContain(PartError::DecimalPrecision);
 });
 
+it('keeps a file with thousands of line errors small in its state', function () {
+    LdrawColour::factory()->create(['code' => '16']);
+    $lines = array_map(fn (int $i): string => "3 16 0.123456 {$i} 0 0 1 0 -1 0 0", range(1, 120));
+
+    $component = Livewire::test(PartFileCheck::class)
+        ->fillForm(['partfile' => checkedPartUpload('3001.dat', $lines)])
+        ->assertSee('…and 70 more')
+        ->assertSee('120 errors can be fixed automatically')
+        ->call('fixErrors')
+        ->assertFileDownloaded('3001.dat');
+
+    expect($component->get('messages')->where('check', PartError::DecimalPrecision))->toHaveCount(50);
+});
+
 it('offers no fix when no error can be fixed', function () {
     Livewire::test(PartFileCheck::class)
         ->fillForm(['partfile' => checkedPartUpload('3001a.dat')])

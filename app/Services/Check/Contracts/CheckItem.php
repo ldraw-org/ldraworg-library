@@ -4,7 +4,7 @@ namespace App\Services\Check\Contracts;
 
 use App\Services\Check\Enums\CheckType;
 
-interface CheckItem
+interface CheckItem extends \BackedEnum
 {
     public function type(): CheckType;
     public function isMultiLine(): bool;

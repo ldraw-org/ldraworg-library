@@ -22,10 +22,10 @@
             @else
                 <x-message.submit-validation :filename="$checkedFilename" :state="['messages' => $messages]" />
             @endif
-            @if($this->fixableCount > 0)
+            @if($fixableCount > 0)
                 <div class="flex flex-col space-y-2">
                     <p>
-                        {{ $this->fixableCount }} {{ Str::plural('error', $this->fixableCount) }} can be fixed automatically.
+                        {{ number_format($fixableCount) }} {{ Str::plural('error', $fixableCount) }} can be fixed automatically.
                         Quads may be reordered or split into triangles, so check the fixed file before submitting it.
                     </p>
                     <x-filament::button wire:click="fixErrors" class="w-fit">

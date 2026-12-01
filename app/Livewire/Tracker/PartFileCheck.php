@@ -13,7 +13,6 @@ use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
-use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -24,7 +23,6 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * Runs the part checks on a single uploaded file without submitting it.
  *
  * @property Schema $form
- * @property int $fixableCount
  */
 class PartFileCheck extends Component implements HasSchemas
 {
@@ -38,6 +36,10 @@ class PartFileCheck extends Component implements HasSchemas
 
     #[Locked]
     public ?CheckMessageCollection $messages = null;
+
+    /** Counted before the messages are capped */
+    #[Locked]
+    public int $fixableCount = 0;
 
     /** Check results for the fixed file, once the user has fixed it */
     #[Locked]
@@ -64,14 +66,6 @@ class PartFileCheck extends Component implements HasSchemas
             ->statePath('data');
     }
 
-    #[Computed]
-    public function fixableCount(): int
-    {
-        $fixer = app(PartFixer::class);
-
-        return $this->messages?->filter(fn (CheckMessage $message): bool => $fixer->isFixable($message))->count() ?? 0;
-    }
-
     public function fixErrors(PartFixer $fixer, PartChecker $checker): ?StreamedResponse
     {
         $file = $this->uploadedPartFile();
@@ -81,7 +75,7 @@ class PartFileCheck extends Component implements HasSchemas
         }
 
         $fixed = $fixer->fix($file->contents);
-        $this->fixedMessages = $checker->run(new ParsedPartCollection($fixed), $file->filename);
+        $this->fixedMessages = $checker->run(new ParsedPartCollection($fixed), $file->filename)->capped();
 
         return response()->streamDownload(
             function () use ($fixed): void {
@@ -96,6 +90,7 @@ class PartFileCheck extends Component implements HasSchemas
     {
         $this->checkedFilename = null;
         $this->messages = null;
+        $this->fixableCount = 0;
         $this->fixedMessages = null;
 
         if (! $upload instanceof TemporaryUploadedFile) {
@@ -111,7 +106,10 @@ class PartFileCheck extends Component implements HasSchemas
         }
 
         $this->checkedFilename = $file->filename;
-        $this->messages = app(PartChecker::class)->run(new ParsedPartCollection($file->contents), $file->filename);
+        $messages = app(PartChecker::class)->run(new ParsedPartCollection($file->contents), $file->filename);
+        $fixer = app(PartFixer::class);
+        $this->fixableCount = $messages->filter(fn (CheckMessage $message): bool => $fixer->isFixable($message))->count();
+        $this->messages = $messages->capped();
     }
 
     protected function uploadedPartFile(): ?LDrawFile

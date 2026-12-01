@@ -163,7 +163,7 @@ class Submit extends Component implements HasSchemas
         $duplicateNames = collect($this->fileStates)->pluck('name')->filter()->duplicates()->unique()->all();
 
         foreach ($this->fileStates as $key => $state) {
-            $messages = $state['messages']->reject(fn (CheckMessage $message): bool => $message->check === PartError::DuplicateInSubmission);
+            $messages = $state['messages']->withoutCheck(PartError::DuplicateInSubmission);
 
             if (in_array($state['name'], $duplicateNames, true)) {
                 $messages->push(CheckMessage::fromArray(['check' => PartError::DuplicateInSubmission, 'value' => $state['name']]));
@@ -178,7 +178,7 @@ class Submit extends Component implements HasSchemas
         $this->fileStates[$key] = [
             'filename' => $filename,
             'name' => $name,
-            'messages' => $messages,
+            'messages' => $messages->capped(),
             'hasErrors' => $messages->hasErrors(),
             'hasWarnings' => $messages->hasWarnings(),
             'hasTrackerHolds' => $messages->hasTrackerHolds(),
@@ -192,7 +192,7 @@ class Submit extends Component implements HasSchemas
                 $key,
                 $state['filename'],
                 $state['name'],
-                $state['messages']->reject(fn (CheckMessage $message): bool => $message->check === $error)
+                $state['messages']->withoutCheck($error)
             );
         }
     }
