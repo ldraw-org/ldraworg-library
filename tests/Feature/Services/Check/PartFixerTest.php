@@ -44,13 +44,23 @@ it('fixes the line', function (string $line, array $expected) {
     'quad with repeated first and last vertex' => ['4 16 1 1 0 1 -1 0 -1 -1 0 1 1 0', ['3 16 1 -1 0 -1 -1 0 1 1 0']],
     'quad with a straight vertex' => ['4 16 1 0 0 0 -0.0001 0 -1 0 0 0 1 0', ['3 16 1 0 0 -1 0 0 0 1 0']],
     'quad with a spike vertex' => ['4 16 -0.001 0 0 0 15 0 0.001 0 0 0 -0.01 0', ['3 16 -0.001 0 0 0.001 0 0 0 -0.01 0']],
-    'bowtie 1324, keeps the first triangle winding' => ['4 16 -1 -1 0 1 1 0 -1 1 0 1 -1 0', ['4 16 -1 -1 0 1 -1 0 1 1 0 -1 1 0']],
-    'bowtie 1243, keeps the first triangle winding' => ['4 16 -1 -1 0 -1 1 0 1 -1 0 1 1 0', ['4 16 -1 -1 0 -1 1 0 1 1 0 1 -1 0']],
-    // The small lobe (and first triangle) is counter-clockwise, the large lobe clockwise
-    'bowtie with a larger lobe follows that lobe' => ['4 16 0 0 0 1 0 0 0 4 0 4 4 0', ['4 16 0 0 0 0 4 0 4 4 0 1 0 0']],
-    'concave quad, split from the reflex vertex' => [
+    'bowtie with edges 1-2 and 3-4 crossing, reordered 1423' => ['4 16 -1 -1 0 1 1 0 -1 1 0 1 -1 0', ['4 16 -1 -1 0 1 -1 0 1 1 0 -1 1 0']],
+    'bowtie with edges 2-3 and 4-1 crossing, reordered 1243' => ['4 16 -1 -1 0 -1 1 0 1 -1 0 1 1 0', ['4 16 -1 -1 0 -1 1 0 1 1 0 1 -1 0']],
+    'concave at vertex 1, split along 1-3' => [
+        '4 16 0 0.5 0 1 0 0 0 1 0 -1 0 0',
+        ['3 16 0 0.5 0 1 0 0 0 1 0', '3 16 0 0.5 0 0 1 0 -1 0 0'],
+    ],
+    'concave at vertex 3, split along 1-3' => [
         '4 16 1 0 0 0 1 0 0.5 0 0 0 -1 0',
-        ['3 16 0.5 0 0 0 -1 0 1 0 0', '3 16 0.5 0 0 1 0 0 0 1 0'],
+        ['3 16 1 0 0 0 1 0 0.5 0 0', '3 16 1 0 0 0.5 0 0 0 -1 0'],
+    ],
+    'concave at vertex 2, split along 2-4' => [
+        '4 16 1 0 0 0 -0.5 0 -1 0 0 0 -1 0',
+        ['3 16 0 -0.5 0 -1 0 0 0 -1 0', '3 16 0 -0.5 0 0 -1 0 1 0 0'],
+    ],
+    'concave at vertex 4, split along 2-4' => [
+        '4 16 1 0 0 0 1 0 -1 0 0 0 0.5 0',
+        ['3 16 0 1 0 -1 0 0 0 0.5 0', '3 16 0 1 0 0 0.5 0 1 0 0'],
     ],
     'non-coplanar quad, split along the shorter diagonal' => [
         '4 16 1 1 0 1 -1 0 -1 -1 0 -1 1 1',

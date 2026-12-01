@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Services\Check\Enums\QuadShape;
+
 /**
  * Geometry for LDraw line checks on [x, y, z] float triples.
  *
@@ -95,60 +97,37 @@ class VectorMath
     }
 
     /**
-     * Newell's normal of a polygon: unnormalized, with a length of twice its area. Its direction follows the
-     * polygon's winding; for a self-intersecting polygon it follows the larger lobe and is zero when they balance.
+     * Classifies a quad by which diagonal separates the other two vertices and which edges separate
+     * the vertices beyond them. Points 1-4 in the comments are $quad[0]-$quad[3].
      *
-     * @param list<array{float, float, float}> $points
-     * @return array{float, float, float}
+     * @param array{array{float, float, float}, array{float, float, float}, array{float, float, float}, array{float, float, float}} $quad
      */
-    public function newellNormal(array $points): array
+    public function quadShape(array $quad): QuadShape
     {
-        $normal = [0.0, 0.0, 0.0];
-        $count = count($points);
+        [$p1, $p2, $p3, $p4] = $quad;
 
-        foreach ($points as $i => $current) {
-            $next = $points[($i + 1) % $count];
-            $normal[0] += ($current[1] - $next[1]) * ($current[2] + $next[2]);
-            $normal[1] += ($current[2] - $next[2]) * ($current[0] + $next[0]);
-            $normal[2] += ($current[0] - $next[0]) * ($current[1] + $next[1]);
-        }
+        $v12 = $this->subtract($p2, $p1);
+        $v13 = $this->subtract($p3, $p1);
+        $v14 = $this->subtract($p4, $p1);
+        $v23 = $this->subtract($p3, $p2);
+        $v24 = $this->subtract($p4, $p2);
+        $v34 = $this->subtract($p4, $p3);
 
-        return $normal;
-    }
+        // Diagonal 1-3 separates 2 and 4
+        $a = $this->dotProduct($this->crossProduct($v12, $v13), $this->crossProduct($v13, $v14)) > 0;
+        // Edge 1-2 separates 3 and 4
+        $b = $this->dotProduct($this->crossProduct($v23, $v12), $this->crossProduct($v12, $v24)) > 0;
+        // Edge 2-3 separates 1 and 4
+        $c = -$this->dotProduct($this->crossProduct($v13, $v23), $this->crossProduct($v23, $v34)) > 0;
 
-    /**
-     * Indexes of the polygon's vertices that turn against its overall winding.
-     *
-     * @param list<array{float, float, float}> $points
-     * @return list<int>
-     */
-    public function reflexVertices(array $points): array
-    {
-        $normal = $this->newellNormal($points);
-        $count = count($points);
-        $reflex = [];
-
-        foreach ($points as $i => $vertex) {
-            $turn = $this->crossProduct(
-                $this->subtract($vertex, $points[($i + $count - 1) % $count]),
-                $this->subtract($points[($i + 1) % $count], $vertex),
-            );
-
-            if ($this->dotProduct($turn, $normal) < 0) {
-                $reflex[] = $i;
-            }
-        }
-
-        return $reflex;
-    }
-
-    /**
-     * @param array{float, float, float} $a
-     * @param array{float, float, float} $b
-     */
-    public function dot(array $a, array $b): float
-    {
-        return $this->dotProduct($a, $b);
+        return match (true) {
+            $a && $b !== $c => QuadShape::ConcaveSplit13,
+            $a => QuadShape::Convex,
+            $b && $c => QuadShape::ConcaveSplit24,
+            $b => QuadShape::Bowtie1423,
+            $c => QuadShape::Bowtie1243,
+            default => QuadShape::ConcaveSplit24,
+        };
     }
 
     /**
@@ -158,14 +137,6 @@ class VectorMath
     public function distance(array $a, array $b): float
     {
         return $this->length($this->subtract($a, $b));
-    }
-
-    /**
-     * @param array{float, float, float} $a
-     */
-    public function magnitude(array $a): float
-    {
-        return $this->length($a);
     }
 
     /**
