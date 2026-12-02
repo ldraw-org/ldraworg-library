@@ -43,12 +43,14 @@ class PlanarMesh
      * @param list<array{float, float, float}> $points3d
      * @param list<list<int>> $polygons
      * @param array<int, true> $pinned vertices other geometry uses
+     * @param bool $keepOutline keep every outline vertex, as geometry in subfiles may use it
      */
     public function __construct(
         private readonly array $points,
         private readonly array $points3d,
         private readonly array $polygons,
         private readonly array $pinned,
+        private readonly bool $keepOutline,
         private readonly float $planeDistance,
         private readonly float $coplanarAngle,
         private readonly VectorMath $vector,
@@ -177,7 +179,7 @@ class PlanarMesh
 
     /**
      * Every neighbour of an interior vertex. For a boundary vertex in a straight run of the outline,
-     * its two neighbours along the outline. Otherwise none.
+     * its two neighbours along the outline, unless the outline is kept. Otherwise none.
      *
      * @return list<int>
      */
@@ -200,7 +202,7 @@ class PlanarMesh
             return $this->neighbours($vertex);
         }
 
-        if (count($out) === 1 && count($in) === 1 && $out[0] !== $in[0] && $this->isBetween($in[0], $vertex, $out[0])) {
+        if (! $this->keepOutline && count($out) === 1 && count($in) === 1 && $out[0] !== $in[0] && $this->isBetween($in[0], $vertex, $out[0])) {
             return [$in[0], $out[0]];
         }
 

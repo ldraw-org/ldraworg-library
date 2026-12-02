@@ -21,7 +21,8 @@ use App\Services\VectorMath;
  *
  * Not optimised, and their vertices pinned: textured geometry (texmap START to FALLBACK or END, NEXT,
  * and "0 !:" lines), colour 24, and lines the checker would reject. Type 2 and 5 lines pin their
- * vertices, and an edge line on a shared edge splits the area there. Subfile geometry is not resolved.
+ * vertices, and an edge line on a shared edge splits the area there. Subfile geometry is not resolved; in a
+ * file that references any, areas keep all their outline vertices in case a subfile uses them.
  */
 class PolygonOptimizer
 {
@@ -62,6 +63,8 @@ class PolygonOptimizer
     private array $polygonVertices = [];
 
     private int $nextPolygon = 0;
+
+    private bool $hasSubfiles = false;
 
     /** @var array<int, true> polygons that replaced a pair that overlapped */
     private array $united = [];
@@ -158,6 +161,10 @@ class PolygonOptimizer
      */
     private function indexGeometry(array $tokens, int $lineNumber, int $context, bool $canOptimize): void
     {
+        if ($tokens[0] === '1') {
+            $this->hasSubfiles = true;
+        }
+
         $vertexCount = match ($tokens[0]) {
             '2' => 2,
             '3' => 3,
@@ -603,7 +610,7 @@ class PolygonOptimizer
             }
         }
 
-        $result = (new PlanarMesh($points, $points3d, $polygons, $pinned, $this->planeDistance, $this->coplanarAngle, $this->vector))
+        $result = (new PlanarMesh($points, $points3d, $polygons, $pinned, $this->hasSubfiles, $this->planeDistance, $this->coplanarAngle, $this->vector))
             ->optimized();
 
         if (is_null($result)) {
@@ -794,6 +801,7 @@ class PolygonOptimizer
         $this->polygonContext = [];
         $this->polygonVertices = [];
         $this->nextPolygon = 0;
+        $this->hasSubfiles = false;
         $this->united = [];
     }
 }

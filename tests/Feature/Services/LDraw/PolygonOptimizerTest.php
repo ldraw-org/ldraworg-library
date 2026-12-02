@@ -101,14 +101,37 @@ it('puts an area at its first line and keeps the other lines in place', function
     $lines = optimizedBodyLines(implode("\n", [
         '0 // left',
         '4 16 0 0 0 1 0 0 1 1 0 0 1 0',
-        '1 16 5 0 0 1 0 0 0 1 0 0 0 1 stud.dat',
+        '2 24 5 0 0 6 0 0',
         '0 // right',
         '4 16 1 0 0 2 0 0 2 1 0 1 1 0',
     ]));
 
     expect($lines[0])->toBe('0 // left')
         ->and(canonicalPolygons([$lines[1]]))->toBe(['4 16 0 0 0 2 0 0 2 1 0 0 1 0'])
-        ->and(array_slice($lines, 2))->toBe(['1 16 5 0 0 1 0 0 0 1 0 0 0 1 stud.dat', '0 // right']);
+        ->and(array_slice($lines, 2))->toBe(['2 24 5 0 0 6 0 0', '0 // right']);
+});
+
+it('keeps outline vertices when the file references subfiles', function (string $reference) {
+    $body = [$reference, '4 16 0 0 0 1 0 0 1 1 0 0 1 0', '4 16 1 0 0 2 0 0 2 1 0 1 1 0'];
+
+    expect(optimizedBodyLines(implode("\n", $body)))->toBe($body);
+})->with([
+    'a type 1 line' => '1 16 5 0 0 1 0 0 0 1 0 0 0 1 stud.dat',
+    'a textured type 1 line' => '0 !: 1 16 5 0 0 1 0 0 0 1 0 0 0 1 stud.dat',
+]);
+
+it('still removes interior vertices when the file references subfiles', function () {
+    $reference = '1 16 5 0 0 1 0 0 0 1 0 0 0 1 stud.dat';
+
+    $lines = optimizedBodyLines(implode("\n", [
+        $reference,
+        '3 16 0 0 0 2 0 0 1 1 0',
+        '3 16 2 0 0 2 2 0 1 1 0',
+        '3 16 2 2 0 0 2 0 1 1 0',
+        '3 16 0 2 0 0 0 0 1 1 0',
+    ]));
+
+    expect(canonicalPolygons($lines))->toBe(canonicalPolygons([$reference, '4 16 0 0 0 2 0 0 2 2 0 0 2 0']));
 });
 
 it('optimizes texmap fallback geometry within its fallback section', function () {
