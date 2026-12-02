@@ -5,6 +5,7 @@ namespace App\Services\Check\PartChecks;
 use App\Services\Check\BaseCheck;
 use App\Services\Check\Enums\PartError;
 use App\Services\Check\Enums\QuadShape;
+use App\Services\Check\Traits\ReadsGeometryLines;
 use App\Services\LDraw\PolygonOverlapFinder;
 use App\Services\VectorMath;
 
@@ -14,6 +15,8 @@ use App\Services\VectorMath;
  */
 class NoOverlappingPolygons extends BaseCheck
 {
+    use ReadsGeometryLines;
+
     private float $coplanarAngleError;
 
     public function __construct(
@@ -28,54 +31,16 @@ class NoOverlappingPolygons extends BaseCheck
         $polygons = [];
         $texts = [];
         $alternatives = [];
-        // Texmap blocks are numbered: a block's textured lines have its number and its fallback lines the
-        // negative, since a renderer draws only one of the two
-        $blocks = 0;
-        $section = 0;
-        $textureNext = false;
 
-        foreach ($this->part->bodyLines() as $line) {
-            $isTextured = $textureNext;
-            $textureNext = false;
-
-            if ($line['linetype'] == 0) {
-                if (($line['meta'] ?? null) === 'texmap') {
-                    switch ($line['command']) {
-                        case 'START':
-                            $section = ++$blocks;
-                            break;
-                        case 'NEXT':
-                            $textureNext = true;
-                            break;
-                        case 'FALLBACK':
-                            $section = -$blocks;
-                            break;
-                        case 'END':
-                            $section = 0;
-                            break;
-                    }
-                }
-
-                if (($line['meta'] ?? null) !== 'texmap_geometry') {
-                    continue;
-                }
-            }
-
-            $geometry = $line['linetype'] == 0 ? $line['line'] : $line;
-            if (! in_array($geometry['linetype'], ['3', '4'])) {
+        foreach ($this->geometryLines() as $number => $line) {
+            if (! in_array($line['type'], [3, 4], true) || ! $this->isValidPolygon($line['points'])) {
                 continue;
             }
 
-            $points = $this->points($geometry);
-            if (! $this->isValidPolygon($points)) {
-                continue;
-            }
-
-            $number = $line['line_number'];
-            $polygons[$number] = $points;
+            $polygons[$number] = $line['points'];
             $texts[$number] = $line['text'];
-            if ($section !== 0 && ! $isTextured) {
-                $alternatives[$number] = $section;
+            if ($line['section'] !== 0) {
+                $alternatives[$number] = $line['section'];
             }
         }
 
@@ -87,18 +52,6 @@ class NoOverlappingPolygons extends BaseCheck
                 text: "{$texts[$number]} (overlaps line {$other})",
             );
         }
-    }
-
-    /**
-     * @param array<string, mixed> $line
-     * @return list<array{float, float, float}>
-     */
-    private function points(array $line): array
-    {
-        return array_map(
-            fn (int $n): array => [(float) $line["x{$n}"], (float) $line["y{$n}"], (float) $line["z{$n}"]],
-            range(1, (int) $line['linetype']),
-        );
     }
 
     /**

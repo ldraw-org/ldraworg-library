@@ -16,6 +16,7 @@ use App\Services\Check\Adapters\PartModelAdapter;
 use App\Services\Check\Enums\PartAutomatedHold;
 use App\Services\Check\Enums\PartWarning;
 use App\Services\Check\PartChecks\HasRequiredHeaderMeta;
+use App\Services\Check\PartChecks\NoIdenticalLines;
 use App\Services\Check\PartChecks\NoOverlappingPolygons;
 use App\Services\Check\PartChecks\StickerColorWarning;
 use App\Services\Check\PartChecks\ValidBodyMeta;
@@ -437,6 +438,40 @@ describe('part check', function () {
         'texmap geometry and the rest of the part' => ["4 16 0 0 0 1 0 0 1 1 0 0 1 0\n0 !TEXMAP START PLANAR 0 0 0 1 0 0 0 1 0 test.png\n0 !: 4 16 0 0 0 1 0 0 1 1 0 0 1 0\n0 !TEXMAP END", [PartError::OverlappingPolygons]],
         'invalid polygons' => ["4 16 0 0 0 1 1 0 1 0 0 0 1 0\n4 16 0 0 0 1 0 0 1 1 0 0 1 0\n3 16 0 0 0 0 0 0 1 1 0", true],
     ]);
+
+    test('check NoIdenticalLines', function (string $input, true|CheckItem|array $expected) {
+        $text = "0 Test\n0 Name: 123.dat\n0 BFC CERTIFY CCW\n\n{$input}";
+        expect($text)->toHaveCheckResult($expected, 'NoIdenticalLines');
+    })->with([
+        'type 2, reversed' => ["2 24 0 0 0 1 0 0\n2 24 1 0 0 0 0 0", [PartError::IdenticalLines]],
+        'type 2, one point different' => ["2 24 0 0 0 1 0 0\n2 24 0 0 0 1 0 1", true],
+        'type 3, reordered' => ["3 16 0 0 0 1 0 0 0 1 0\n3 16 0 1 0 1 0 0 0 0 0", [PartError::IdenticalLines]],
+        'type 3, one point different' => ["3 16 0 0 0 1 0 0 0 1 0\n3 16 0 0 0 1 0 0 0 2 0", true],
+        'type 4, reordered' => ["4 16 0 0 0 1 0 0 1 1 0 0 1 0\n4 16 1 1 0 0 1 0 0 0 0 1 0 0", [PartError::IdenticalLines]],
+        'type 4, different points' => ["4 16 0 0 0 1 0 0 1 1 0 0 1 0\n4 16 1 0 0 2 0 0 2 1 0 1 1 0", true],
+        'type 5, different control points' => ["5 24 0 0 0 1 0 0 0 1 0 0 -1 0\n5 24 1 0 0 0 0 0 0 2 0 0 -2 0", [PartError::IdenticalLines]],
+        'type 5, only control points the same' => ["5 24 0 0 0 1 0 0 0 1 0 0 -1 0\n5 24 0 0 0 2 0 0 0 1 0 0 -1 0", true],
+        'different types' => ["2 24 0 0 0 1 0 0\n5 24 0 0 0 1 0 0 0 1 0 0 -1 0", true],
+        'different colours' => ["3 16 0 0 0 1 0 0 0 1 0\n3 4 0 0 0 1 0 0 0 1 0", [PartError::IdenticalLines]],
+        'numbers written differently' => ["2 24 0 0 0 1 0 0.5\n2 24 -0 0 0.0 1.0 0 .5", [PartError::IdenticalLines]],
+        'same coordinates on different axes' => ["2 24 0 1 0 1 0 0\n2 24 1 1 0 0 0 0", true],
+        'texmap geometry and its fallback' => ["0 !TEXMAP START PLANAR 0 0 0 1 0 0 0 1 0 test.png\n0 !: 3 16 0 0 0 1 0 0 0 1 0\n0 !TEXMAP FALLBACK\n3 16 0 0 0 1 0 0 0 1 0\n0 !TEXMAP END", true],
+        'within a texmap fallback' => ["0 !TEXMAP START PLANAR 0 0 0 1 0 0 0 1 0 test.png\n0 !TEXMAP FALLBACK\n3 16 0 0 0 1 0 0 0 1 0\n3 16 0 0 0 1 0 0 0 1 0\n0 !TEXMAP END", [PartError::IdenticalLines]],
+        'texmap geometry and the rest of the part' => ["3 16 0 0 0 1 0 0 0 1 0\n0 !TEXMAP START PLANAR 0 0 0 1 0 0 0 1 0 test.png\n0 !: 3 16 0 0 0 1 0 0 0 1 0\n0 !TEXMAP END", [PartError::IdenticalLines]],
+    ]);
+
+    it('reports each identical line once with the first line it matches', function () {
+        $line = '2 24 0 0 0 1 0 0';
+        $result = app(PartChecker::class)->runSingle(
+            NoIdenticalLines::class,
+            new ParsedPartCollection("0 Test\n0 Name: 123.dat\n0 BFC CERTIFY CCW\n\n{$line}\n{$line}\n{$line}"),
+        );
+
+        expect($result->map(fn (CheckMessage $message) => [$message->line_number, $message->value, $message->text])->all())->toBe([
+            [6, '5', "{$line} (identical to line 5)"],
+            [7, '5', "{$line} (identical to line 5)"],
+        ]);
+    });
 
     it('reports each overlapping line once with the line it overlaps', function () {
         $quad = '4 16 0 0 0 1 0 0 1 1 0 0 1 0';
