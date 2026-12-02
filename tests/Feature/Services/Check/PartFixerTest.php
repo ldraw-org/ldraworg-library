@@ -4,6 +4,7 @@ use App\Models\LdrawColour;
 use App\Services\Check\CheckMessage;
 use App\Services\Check\Enums\PartError;
 use App\Services\Check\PartChecker;
+use App\Services\Check\PartChecks\NoIdenticalLines;
 use App\Services\Check\PartChecks\ValidLines;
 use App\Services\Check\PartFixer;
 use App\Services\Parser\ParsedPartCollection;
@@ -77,6 +78,41 @@ it('fixes the line', function (string $line, array $expected) {
     ],
     'texmap fallback geometry keeps its prefix' => ['0 !: 2 16 1 0 0 0 1 0', ['0 !: 2 24 1 0 0 0 1 0']],
 ]);
+
+it('removes identical lines, keeping the first', function (array $lines, array $expected) {
+    expect(fixedBodyLines(implode("\n", $lines)))->toBe($expected)
+        ->and(FIXER_TEST_HEADER . implode("\n", $expected))->toHaveCheckResult(true, 'NoIdenticalLines');
+})->with([
+    'repeated twice, among other lines' => [
+        ['2 24 0 0 0 1 0 0', '0 // Edges', '2 24 1 0 0 0 0 0', '2 24 0 0 0 0 1 0', '2 24 0 0 0 1 0 0'],
+        ['2 24 0 0 0 1 0 0', '0 // Edges', '2 24 0 0 0 0 1 0'],
+    ],
+    'repeat with another fixable error' => [
+        ['3 16 0 0 0 1 0 0 0 1 0', '3 24 0 1.00 0 0 0 0 1 0 0'],
+        ['3 16 0 0 0 1 0 0 0 1 0'],
+    ],
+    'first line with another fixable error' => [
+        ['2 16 0 0 0 1 0 0', '2 24 0 0 0 1 0 0'],
+        ['2 24 0 0 0 1 0 0'],
+    ],
+    'identical once another fix rounds them' => [
+        ['2 24 0 0 0 1 0 0.12346', '2 24 0 0 0 1 0 0.123456'],
+        ['2 24 0 0 0 1 0 0.12346'],
+    ],
+    'texmap geometry' => [
+        ['0 !: 3 16 0 0 0 1 0 0 0 1 0', '0 !: 3 16 0 0 0 1 0 0 0 1 0'],
+        ['0 !: 3 16 0 0 0 1 0 0 0 1 0'],
+    ],
+]);
+
+it('reports identical lines as fixable', function () {
+    $line = '2 24 0 0 0 1 0 0';
+    $messages = app(PartChecker::class)
+        ->runSingle(NoIdenticalLines::class, new ParsedPartCollection(FIXER_TEST_HEADER . "{$line}\n{$line}"));
+
+    expect($messages)->toHaveCount(1)
+        ->and(app(PartFixer::class)->isFixable($messages->first()))->toBeTrue();
+});
 
 it('leaves errors without a safe fix alone', function (string $line) {
     expect(fixedBodyLines($line))->toBe([$line]);
