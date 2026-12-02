@@ -110,7 +110,7 @@ enum PartError: string implements CheckItem, HasLabel
             self::PointsColinear => 'Points are colinear',
             self::QuadNotConvex => 'Quad is concave or bowtie',
             self::QuadNotCoplanar => 'Quad is not coplanar',
-            self::OverlappingPolygons => 'Type 3 and 4 lines overlap',
+            self::OverlappingPolygons => 'Overlapping geometry',
             self::IdenticalLines => 'Identical lines',
             self::DecimalPrecision,
             self::TrailingZeros,
