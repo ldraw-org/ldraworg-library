@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Enums\LibraryIcon;
 use Filament\Support\View\SupportIconAlias;
 use Filament\Tables\View\TablesIconAlias;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\ServiceProvider;
 use Filament\Support\Colors\Color;
 use Filament\Support\Facades\FilamentColor;
@@ -53,10 +54,9 @@ class FilamentServiceProvider extends ServiceProvider
                 ->persistFiltersInSession()
                 ->persistSearchInSession()
                 ->persistSortInSession()
-                ->persistRecordsPerPageInSession()
                 ->striped()
                 ->paginated([10, 25, 50, 100])
-                ->defaultPaginationPageOption(25);
+                ->defaultPaginationPageOption(Auth::user()?->records_per_page ?? 25);
         });
 
         FilamentIcon::register([

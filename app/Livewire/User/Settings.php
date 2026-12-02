@@ -55,6 +55,11 @@ class Settings extends Component implements HasSchemas
                     ->label('Show time stamps in relative time')
                     ->default(true)
                     ->required(),
+                Select::make('records_per_page')
+                    ->label('Default records per page')
+                    ->options([10 => '10', 25 => '25', 50 => '50', 100 => '100'])
+                    ->default(25)
+                    ->selectablePlaceholder(false),
             ])
             ->statePath('data')
             ->model($this->user);
