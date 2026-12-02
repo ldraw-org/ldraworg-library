@@ -3,8 +3,8 @@
 namespace App\Services\LDraw;
 
 /**
- * Finds polygons that lie on top of one another: in the same plane, facing the same way and sharing some
- * area, whatever their colours. Back to back polygons only count when one of them isn't clipped.
+ * Finds polygons that lie on top of one another: in the same plane and sharing some area, whatever
+ * their colours and whichever way they face.
  *
  * Polygons must be convex, flat and have an area.
  *
@@ -38,11 +38,10 @@ class PolygonOverlapFinder
      * Each polygon that overlaps an earlier one, with the first one found.
      *
      * @param array<int, list<Point>> $polygons
-     * @param array<int, true> $unclipped polygons drawn from both sides
      * @param array<int, int> $alternatives polygons never drawn together with those of the negated number
      * @return array<int, int>
      */
-    public function find(array $polygons, array $unclipped = [], array $alternatives = []): array
+    public function find(array $polygons, array $alternatives = []): array
     {
         if (count($polygons) < 2) {
             return [];
@@ -91,7 +90,7 @@ class PolygonOverlapFinder
                     if (isset($alternatives[$id], $alternatives[$other]) && $alternatives[$id] === -$alternatives[$other]) {
                         continue;
                     }
-                    if ($this->overlaps($id, $other, isset($unclipped[$id]) || isset($unclipped[$other]))) {
+                    if ($this->overlaps($id, $other)) {
                         $overlaps[$id] = $other;
                     }
                 }
@@ -115,10 +114,9 @@ class PolygonOverlapFinder
             && $a[2] <= $b[5] + $this->planeDistance && $b[2] <= $a[5] + $this->planeDistance;
     }
 
-    private function overlaps(int $first, int $second, bool $anyFacing): bool
+    private function overlaps(int $first, int $second): bool
     {
-        $cosine = $this->dot($this->normals[$first], $this->normals[$second]);
-        if (($anyFacing ? abs($cosine) : $cosine) < $this->minCosine) {
+        if (abs($this->dot($this->normals[$first], $this->normals[$second])) < $this->minCosine) {
             return false;
         }
 

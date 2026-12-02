@@ -27,9 +27,7 @@ class NoOverlappingPolygons extends BaseCheck
     {
         $polygons = [];
         $texts = [];
-        $unclipped = [];
         $alternatives = [];
-        $noClip = false;
         // Texmap blocks are numbered: a block's textured lines have its number and its fallback lines the
         // negative, since a renderer draws only one of the two
         $blocks = 0;
@@ -41,30 +39,21 @@ class NoOverlappingPolygons extends BaseCheck
             $textureNext = false;
 
             if ($line['linetype'] == 0) {
-                switch ($line['meta'] ?? null) {
-                    case 'bfc':
-                        $noClip = match ($line['bfc']) {
-                            'NOCLIP' => true,
-                            'CLIP' => false,
-                            default => $noClip,
-                        };
-                        break;
-                    case 'texmap':
-                        switch ($line['command']) {
-                            case 'START':
-                                $section = ++$blocks;
-                                break;
-                            case 'NEXT':
-                                $textureNext = true;
-                                break;
-                            case 'FALLBACK':
-                                $section = -$blocks;
-                                break;
-                            case 'END':
-                                $section = 0;
-                                break;
-                        }
-                        break;
+                if (($line['meta'] ?? null) === 'texmap') {
+                    switch ($line['command']) {
+                        case 'START':
+                            $section = ++$blocks;
+                            break;
+                        case 'NEXT':
+                            $textureNext = true;
+                            break;
+                        case 'FALLBACK':
+                            $section = -$blocks;
+                            break;
+                        case 'END':
+                            $section = 0;
+                            break;
+                    }
                 }
 
                 if (($line['meta'] ?? null) !== 'texmap_geometry') {
@@ -85,15 +74,12 @@ class NoOverlappingPolygons extends BaseCheck
             $number = $line['line_number'];
             $polygons[$number] = $points;
             $texts[$number] = $line['text'];
-            if ($noClip) {
-                $unclipped[$number] = true;
-            }
             if ($section !== 0 && ! $isTextured) {
                 $alternatives[$number] = $section;
             }
         }
 
-        foreach ($this->finder->find($polygons, $unclipped, $alternatives) as $number => $other) {
+        foreach ($this->finder->find($polygons, $alternatives) as $number => $other) {
             yield $this->error(
                 PartError::OverlappingPolygons,
                 line_number: $number,
