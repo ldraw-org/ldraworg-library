@@ -35,6 +35,7 @@ enum PartError: string implements CheckItem, HasLabel
     case PointsColinear = 'line.colinear';
     case QuadNotConvex = 'line.notconvex';
     case QuadNotCoplanar = 'line.notcoplaner';
+    case OverlappingPolygons = 'line.overlap';
 
     case PartNameInvalid = 'name.invalidchars';
     case NameAndFilenameNotEqual = 'name.mismatch';
@@ -86,6 +87,7 @@ enum PartError: string implements CheckItem, HasLabel
             self::PointsColinear,
             self::QuadNotConvex,
             self::QuadNotCoplanar,
+            self::OverlappingPolygons,
             self::DecimalPrecision,
             self::TrailingZeros,
             self::LeadingZeros => true,
@@ -106,6 +108,7 @@ enum PartError: string implements CheckItem, HasLabel
             self::PointsColinear => 'Points are colinear',
             self::QuadNotConvex => 'Quad is concave or bowtie',
             self::QuadNotCoplanar => 'Quad is not coplanar',
+            self::OverlappingPolygons => 'Type 3 and 4 lines overlap',
             self::DecimalPrecision,
             self::TrailingZeros,
             self::LeadingZeros => $this->description(),
@@ -144,6 +147,7 @@ enum PartError: string implements CheckItem, HasLabel
             self::PointsColinear => 'Line :line, points are colinear (angle :value)',
             self::QuadNotConvex => 'Line :line, quad is concave or bowtie',
             self::QuadNotCoplanar => 'Line :line, quad is not coplanar (angle :value)',
+            self::OverlappingPolygons => 'Line :line, overlaps line :value',
             self::PartNameInvalid => 'Only characters a-z, 0-9, _ . and - are allowed in file names',
             self::NameAndFilenameNotEqual => 'Name: line (:value) does not match submitted filename',
             self::UnknownPartNumberName => 'Parts with unknown numbers no longer use "x" as a filename prefix',
