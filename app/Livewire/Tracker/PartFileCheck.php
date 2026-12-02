@@ -9,8 +9,8 @@ use App\Services\Check\PartFixer;
 use App\Services\LDraw\LDrawFile;
 use App\Services\LDraw\PolygonOptimizer;
 use App\Services\Parser\ParsedPartCollection;
-use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
@@ -69,7 +69,7 @@ class PartFileCheck extends Component implements HasSchemas
                     ->previewable(false)
                     ->live()
                     ->afterStateUpdated(fn (mixed $state) => $this->checkFile($state)),
-                Checkbox::make('optimize')
+                Toggle::make('optimize')
                     ->label('Optimize polygons')
                     ->helperText(
                         'Merges flat triangles and quads of the same colour into fewer, better-shaped polygons. '

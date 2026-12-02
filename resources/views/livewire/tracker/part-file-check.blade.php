@@ -24,7 +24,7 @@
             @if($fixableCount > 0)
                 <p>
                     {{ number_format($fixableCount) }} {{ Str::plural('error', $fixableCount) }} can be fixed automatically.
-                    Quads may be reordered or split into triangles, so check the fixed file before submitting it.
+                    Quads may be reordered or split into triangles and identical lines are removed, so check the fixed file before submitting it.
                 </p>
             @endif
             @if($this->canProcess())

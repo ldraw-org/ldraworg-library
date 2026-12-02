@@ -49,6 +49,18 @@ beforeEach(function () {
     LdrawColour::factory()->create(['code' => '24']);
 });
 
+it('matches vertices written with -0 to those written with 0', function () {
+    $body = "4 16 0 0 0 0 0 1 1 0 1 1 0 0\n4 16 1 0 -0 1 0 1 2 0 1 2 0 -0";
+
+    expect(optimizedBodyLines($body))->toHaveCount(1);
+});
+
+it('removes a covered polygon whose plane offset rounds to -0', function () {
+    $body = "4 16 0 0 0 4 0 0 4 4 0 0 4 0\n3 16 1 1 -0.0005 2 1 -0.0005 2 2 -0.0005";
+
+    expect(optimizedBodyLines($body))->toHaveCount(1);
+});
+
 it('merges a grid of quads into one quad with the same winding', function (bool $reversed) {
     $quad = fn (string ...$vertices): string => '4 16 ' . implode(' ', $reversed ? array_reverse($vertices) : $vertices);
     $body = implode("\n", [

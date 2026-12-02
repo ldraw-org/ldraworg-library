@@ -4,6 +4,7 @@ namespace App\Services\Check;
 
 use App\Services\Check\Contracts\LineFixer;
 use App\Services\Check\Enums\PartError;
+use App\Services\Check\PartChecks\NoIdenticalLines;
 use App\Services\Check\PartChecks\ValidLines;
 use App\Services\Parser\ImprovedParser;
 use App\Services\Parser\ParsedPartCollection;
@@ -22,6 +23,7 @@ class PartFixer
 
     /** @var array<string, class-string<LineFixer>> PartError value => fixer, in the order fixes apply to a line */
     protected array $fixers = [
+        PartError::IdenticalLines->value => Fixers\RemoveLine::class,
         PartError::DecimalPrecision->value => Fixers\FormatNumbers::class,
         PartError::TrailingZeros->value => Fixers\FormatNumbers::class,
         PartError::LeadingZeros->value => Fixers\FormatNumbers::class,
@@ -59,8 +61,10 @@ class PartFixer
         $lines = explode("\n", ImprovedParser::normalize($contents));
 
         for ($pass = 0; $pass < self::MAX_PASSES; $pass++) {
+            $part = new ParsedPartCollection(implode("\n", $lines));
             $fixable = $this->checker
-                ->runSingle(ValidLines::class, new ParsedPartCollection(implode("\n", $lines)))
+                ->runSingle(ValidLines::class, $part)
+                ->concat($this->checker->runSingle(NoIdenticalLines::class, $part))
                 ->filter(fn (CheckMessage $message): bool => $this->isFixable($message));
 
             if ($fixable->isEmpty()) {

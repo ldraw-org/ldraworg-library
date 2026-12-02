@@ -444,8 +444,8 @@ class PolygonOptimizer
             $key = implode(' ', [
                 $this->polygonColour[$polygon],
                 $this->polygonContext[$polygon],
-                ...array_map(fn (float $value): float => round($value, 3) + 0.0, $normal),
-                round($this->dot($normal, $origin), 2) + 0.0,
+                ...array_map(fn (float $value): float => $this->unsignedZero(round($value, 3)), $normal),
+                $this->unsignedZero(round($this->dot($normal, $origin), 2)),
             ]);
             $buckets[$key][] = $polygon;
         }
@@ -743,7 +743,7 @@ class PolygonOptimizer
      */
     private function vertexId(array $coordinates): int
     {
-        [$x, $y, $z] = array_map(fn (string $coordinate): float => (float) $coordinate + 0.0, $coordinates);
+        [$x, $y, $z] = array_map(fn (string $coordinate): float => $this->unsignedZero((float) $coordinate), $coordinates);
         $key = "{$x} {$y} {$z}";
 
         if (! isset($this->vertexIds[$key])) {
@@ -763,6 +763,14 @@ class PolygonOptimizer
     private function point(int $vertex): array
     {
         return [$this->xs[$vertex], $this->ys[$vertex], $this->zs[$vertex]];
+    }
+
+    /**
+     * The value with -0 as 0, so they make the same key. Adding 0.0 doesn't do this: opcache optimizes it away.
+     */
+    private function unsignedZero(float $value): float
+    {
+        return $value == 0 ? 0.0 : $value;
     }
 
     private function edgeKey(int $a, int $b): int

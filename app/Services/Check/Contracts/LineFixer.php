@@ -13,7 +13,7 @@ interface LineFixer
     /**
      * Only called when canFix() is true.
      *
-     * @return non-empty-list<string> the replacement line(s)
+     * @return list<string> the replacement lines, none to remove the line
      */
     public function fix(string $line): array;
 }

@@ -15,6 +15,8 @@ class PartChecker
         \App\Services\Check\PartChecks\LibraryApprovedName::class,
         \App\Services\Check\PartChecks\UnknownPartNumber::class,
         \App\Services\Check\PartChecks\ValidLines::class,
+        \App\Services\Check\PartChecks\NoOverlappingPolygons::class,
+        \App\Services\Check\PartChecks\NoIdenticalLines::class,
         \App\Services\Check\PartChecks\LibraryApprovedDescription::class,
         \App\Services\Check\PartChecks\PatternPartDescription::class,
         \App\Services\Check\PartChecks\NameAndPartType::class,

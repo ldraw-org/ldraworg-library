@@ -46,6 +46,10 @@ return [
         'min_point_angle' => 0.025,
         'coplanar_angle_error' => 3.0,
         'coplanar_angle_warning' => 1.0,
+        // Furthest, in LDU, apart that overlapping polygons' planes may be
+        'overlap_plane_distance' => 0.001,
+        // Depth, in LDU, up to which an overlap is ignored, since rounded coordinates cause slight ones
+        'overlap_depth' => 0.01,
     ],
 
     // Polygon optimizer limits
