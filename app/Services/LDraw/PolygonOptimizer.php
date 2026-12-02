@@ -14,7 +14,10 @@ use App\Services\VectorMath;
  * fallback section (so fallback geometry stays between its FALLBACK and END) and winding,
  * all within the plane distance and coplanar angle of the area's first polygon. Areas are found by
  * geometry, so line order doesn't matter: an area's new polygons go at its first line and its other
- * lines are dropped. No vertex is added and every coordinate keeps its original text.
+ * lines are dropped. Every coordinate keeps its original text.
+ *
+ * First, polygons that others of the same colour, context, plane and facing fully cover are dropped, and
+ * pairs that overlap in part are united. Only a union adds vertices, where the pair's outlines cross.
  *
  * Not optimised, and their vertices pinned: textured geometry (texmap START to FALLBACK or END, NEXT,
  * and "0 !:" lines), colour 24, and lines the checker would reject. Type 2 and 5 lines pin their
@@ -46,17 +49,22 @@ class PolygonOptimizer
     /** @var array<int, true> undirected edge keys of type 2 and 5 lines */
     private array $lockedEdges = [];
 
-    /** @var list<int> */
+    /** @var array<int, int> */
     private array $polygonLine = [];
 
-    /** @var list<string> */
+    /** @var array<int, string> */
     private array $polygonColour = [];
 
-    /** @var list<int> clip state and texmap fallback section: polygons only share an area within one */
+    /** @var array<int, int> clip state and texmap fallback section: polygons only share an area within one */
     private array $polygonContext = [];
 
-    /** @var list<list<int>> */
+    /** @var array<int, list<int>> */
     private array $polygonVertices = [];
+
+    private int $nextPolygon = 0;
+
+    /** @var array<int, true> polygons that replaced a pair that overlapped */
+    private array $united = [];
 
     public function __construct(
         protected VectorMath $vector,
@@ -73,7 +81,7 @@ class PolygonOptimizer
         $lines = explode("\n", ImprovedParser::normalize($contents));
         $this->index($lines);
 
-        $replacements = [];
+        $replacements = $this->removeOverlaps();
         foreach ($this->areas() as $area) {
             $polygons = $this->optimizeArea($area);
             if (is_null($polygons)) {
@@ -81,10 +89,18 @@ class PolygonOptimizer
             }
 
             $lineNumbers = array_map(fn (int $polygon): int => $this->polygonLine[$polygon], $area);
-            foreach ($lineNumbers as $lineNumber) {
-                $replacements[$lineNumber] = [];
+            foreach ($area as $polygon) {
+                $replacements[$this->polygonLine[$polygon]] ??= [];
+                unset($this->united[$polygon]);
             }
-            $replacements[min($lineNumbers)] = $polygons;
+            array_push($replacements[min($lineNumbers)], ...$polygons);
+        }
+
+        foreach (array_keys($this->united) as $polygon) {
+            $replacements[$this->polygonLine[$polygon]][] = $this->polygonText(
+                $this->polygonColour[$polygon],
+                $this->polygonVertices[$polygon],
+            );
         }
 
         $this->reset();
@@ -170,10 +186,11 @@ class PolygonOptimizer
         }
 
         if ($canOptimize && in_array($tokens[0], ['3', '4'], true) && $tokens[1] !== '24' && $this->isValidPolygon($vertices)) {
-            $this->polygonLine[] = $lineNumber;
-            $this->polygonColour[] = $tokens[1];
-            $this->polygonContext[] = $context;
-            $this->polygonVertices[] = $vertices;
+            $polygon = $this->nextPolygon++;
+            $this->polygonLine[$polygon] = $lineNumber;
+            $this->polygonColour[$polygon] = $tokens[1];
+            $this->polygonContext[$polygon] = $context;
+            $this->polygonVertices[$polygon] = $vertices;
 
             return;
         }
@@ -184,15 +201,313 @@ class PolygonOptimizer
     }
 
     /**
+     * Drops the polygons others of the same colour and plane fully cover, then unites pairs that overlap
+     * in part.
+     *
+     * @return array<int, list<string>> the dropped and united polygons' lines, each with no replacement yet
+     */
+    private function removeOverlaps(): array
+    {
+        $surfaces = $this->surfaces();
+        $usedBySurface = [];
+        $shared = $this->pinned;
+        foreach ($surfaces as $index => $surface) {
+            foreach ($surface as $polygon) {
+                foreach ($this->polygonVertices[$polygon] as $vertex) {
+                    if (($usedBySurface[$vertex] ??= $index) !== $index) {
+                        $shared[$vertex] = true;
+                    }
+                }
+            }
+        }
+        unset($usedBySurface);
+
+        $replacements = [];
+        $partial = [];
+        foreach ($surfaces as $index => $surface) {
+            if (count($surface) < 2) {
+                continue;
+            }
+
+            $overlaps = $this->planarOverlaps($surface);
+            foreach ($overlaps->smallestFirst() as $polygon) {
+                $others = $overlaps->overlapping($polygon);
+                if ($others === []) {
+                    continue;
+                }
+                if ($overlaps->isCovered($polygon, $others) && ! $this->sealsSeam($polygon, $others, $overlaps, $shared)) {
+                    $overlaps->remove($polygon);
+                    $replacements[$this->polygonLine[$polygon]] = [];
+                    $this->removePolygon($polygon);
+                } else {
+                    $partial[$index][] = $polygon;
+                }
+            }
+        }
+
+        if ($partial === []) {
+            return $replacements;
+        }
+
+        $edgeUses = [];
+        foreach (array_keys($this->polygonVertices) as $polygon) {
+            $this->countEdges($polygon, 1, $edgeUses);
+        }
+        foreach ($partial as $index => $queue) {
+            $surface = array_values(array_filter($surfaces[$index], fn (int $polygon): bool => isset($this->polygonVertices[$polygon])));
+            $this->uniteOverlaps($surface, $queue, $shared, $edgeUses, $replacements);
+        }
+
+        return $replacements;
+    }
+
+    /**
+     * Whether other geometry has a vertex of the covered polygon part-way along a covering polygon's edge,
+     * where dropping the covered polygon would expose a T-junction.
+     *
+     * @param list<int> $others
+     * @param array<int, true> $shared
+     */
+    private function sealsSeam(int $polygon, array $others, PlanarOverlaps $overlaps, array $shared): bool
+    {
+        foreach ($this->polygonVertices[$polygon] as $vertex) {
+            foreach (isset($shared[$vertex]) ? $others : [] as $other) {
+                if ($overlaps->isAlongEdge($vertex, $other)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Replaces each pair that overlaps in part with their union. A pair stays when anything else uses a
+     * crossing edge, or other geometry a vertex the union would drop: either would leave a T-junction.
+     *
+     * @param list<int> $surface
+     * @param list<int> $queue
+     * @param array<int, true> $shared vertices other geometry uses
+     * @param array<int, int> $edgeUses
+     * @param array<int, list<string>> $replacements
+     */
+    private function uniteOverlaps(array $surface, array $queue, array $shared, array &$edgeUses, array &$replacements): void
+    {
+        $overlaps = $this->planarOverlaps($surface);
+        [$normal, $origin] = $this->plane($surface[0]);
+        [$u, $w] = $this->basis($normal);
+        // Each union removes an overlap but its pieces may overlap others, so the work is bounded
+        $limit = 10 * count($queue) + 100;
+
+        while ($queue !== [] && --$limit > 0) {
+            $first = array_pop($queue);
+            foreach (isset($this->polygonVertices[$first]) ? $overlaps->overlapping($first) : [] as $second) {
+                $outline = $overlaps->unionOutline($first, $second);
+                if (is_null($outline)
+                    || ! $this->canCross($outline, $edgeUses)
+                    || $this->dropsShared([...$this->polygonVertices[$first], ...$this->polygonVertices[$second]], $outline, $shared)
+                ) {
+                    continue;
+                }
+
+                $vertices = array_map(function (int|array $point) use ($overlaps, $origin, $u, $w): int {
+                    if (is_int($point)) {
+                        return $point;
+                    }
+                    $vertex = $this->crossingVertex($point);
+                    $overlaps->addPoint($vertex, $this->project($vertex, $origin, $u, $w));
+
+                    return $vertex;
+                }, $outline);
+                $triangles = count(array_unique($vertices)) === count($vertices) ? $overlaps->triangulate($vertices) : null;
+                if (is_null($triangles) || ! array_all($triangles, fn (array $triangle): bool => $this->isValidPolygon($triangle))) {
+                    continue;
+                }
+
+                $line = min($this->polygonLine[$first], $this->polygonLine[$second]);
+                $colour = $this->polygonColour[$first];
+                $context = $this->polygonContext[$first];
+                foreach ([$first, $second] as $polygon) {
+                    $overlaps->remove($polygon);
+                    $replacements[$this->polygonLine[$polygon]] = [];
+                    $this->countEdges($polygon, -1, $edgeUses);
+                    $this->removePolygon($polygon);
+                }
+                foreach ($triangles as $triangle) {
+                    $polygon = $this->nextPolygon++;
+                    $this->polygonLine[$polygon] = $line;
+                    $this->polygonColour[$polygon] = $colour;
+                    $this->polygonContext[$polygon] = $context;
+                    $this->polygonVertices[$polygon] = $triangle;
+                    $this->united[$polygon] = true;
+                    $this->countEdges($polygon, 1, $edgeUses);
+                    $overlaps->add($polygon, $triangle);
+                    $queue[] = $polygon;
+                }
+
+                break;
+            }
+        }
+    }
+
+    /**
+     * @param list<int|array{array{int, int}, array{int, int}, float}> $outline
+     * @param array<int, int> $edgeUses
+     */
+    private function canCross(array $outline, array $edgeUses): bool
+    {
+        foreach ($outline as $point) {
+            foreach (is_int($point) ? [] : [$point[0], $point[1]] as [$a, $b]) {
+                $key = $this->edgeKey($a, $b);
+                if ($edgeUses[$key] !== 1
+                    || isset($this->lockedEdges[$key])
+                    || (isset($this->pinned[$a]) && isset($this->pinned[$b]))
+                ) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param list<int> $vertices
+     * @param list<int|array{array{int, int}, array{int, int}, float}> $outline
+     * @param array<int, true> $shared
+     */
+    private function dropsShared(array $vertices, array $outline, array $shared): bool
+    {
+        return array_any(
+            $vertices,
+            fn (int $vertex): bool => isset($shared[$vertex]) && ! in_array($vertex, $outline, true),
+        );
+    }
+
+    /**
+     * The vertex, to 5 decimal places, where two edges cross.
+     *
+     * @param array{array{int, int}, array{int, int}, float} $crossing
+     */
+    private function crossingVertex(array $crossing): int
+    {
+        [[$a, $b], , $share] = $crossing;
+        [$from, $to] = [$this->point($a), $this->point($b)];
+
+        return $this->vertexId(array_map(function (int $axis) use ($from, $to, $share): string {
+            $number = number_format($from[$axis] + $share * ($to[$axis] - $from[$axis]), 5, '.', '');
+            $number = rtrim(rtrim($number, '0'), '.');
+
+            return $number === '-0' ? '0' : $number;
+        }, [0, 1, 2]));
+    }
+
+    /**
+     * @param array<int, int> $edgeUses
+     */
+    private function countEdges(int $polygon, int $change, array &$edgeUses): void
+    {
+        foreach ($this->directedEdges($polygon) as [$a, $b]) {
+            $key = $this->edgeKey($a, $b);
+            $edgeUses[$key] = ($edgeUses[$key] ?? 0) + $change;
+        }
+    }
+
+    private function removePolygon(int $polygon): void
+    {
+        unset(
+            $this->polygonLine[$polygon],
+            $this->polygonColour[$polygon],
+            $this->polygonContext[$polygon],
+            $this->polygonVertices[$polygon],
+            $this->united[$polygon],
+        );
+    }
+
+    /**
+     * The polygons of one colour, context and facing in one plane, whether or not they touch.
+     *
+     * @return list<list<int>>
+     */
+    private function surfaces(): array
+    {
+        $buckets = [];
+        foreach (array_keys($this->polygonVertices) as $polygon) {
+            [$normal, $origin] = $this->plane($polygon);
+            $key = implode(' ', [
+                $this->polygonColour[$polygon],
+                $this->polygonContext[$polygon],
+                ...array_map(fn (float $value): float => round($value, 3) + 0.0, $normal),
+                round($this->dot($normal, $origin), 2) + 0.0,
+            ]);
+            $buckets[$key][] = $polygon;
+        }
+
+        $surfaces = [];
+        foreach ($buckets as $key => $bucket) {
+            unset($buckets[$key]);
+            while ($bucket !== []) {
+                $seed = $bucket[0];
+                [$normal, $origin] = $this->plane($seed);
+                $surface = [$seed];
+                $rest = [];
+                foreach (array_slice($bucket, 1) as $polygon) {
+                    if ($this->fitsPlane($polygon, $normal, $origin)) {
+                        $surface[] = $polygon;
+                    } else {
+                        $rest[] = $polygon;
+                    }
+                }
+                $surfaces[] = $surface;
+                $bucket = $rest;
+            }
+        }
+
+        return $surfaces;
+    }
+
+    /**
+     * @param non-empty-list<int> $surface
+     */
+    private function planarOverlaps(array $surface): PlanarOverlaps
+    {
+        [$normal, $origin] = $this->plane($surface[0]);
+        [$u, $w] = $this->basis($normal);
+        $points = [];
+        $polygons = [];
+        foreach ($surface as $polygon) {
+            $polygons[$polygon] = $this->polygonVertices[$polygon];
+            foreach ($polygons[$polygon] as $vertex) {
+                $points[$vertex] ??= $this->project($vertex, $origin, $u, $w);
+            }
+        }
+
+        return new PlanarOverlaps($points, $polygons, $this->planeDistance);
+    }
+
+    /**
+     * @param array{float, float, float} $origin
+     * @param array{float, float, float} $u
+     * @param array{float, float, float} $w
+     * @return array{float, float}
+     */
+    private function project(int $vertex, array $origin, array $u, array $w): array
+    {
+        $point = $this->point($vertex);
+        $offset = [$point[0] - $origin[0], $point[1] - $origin[1], $point[2] - $origin[2]];
+
+        return [$this->dot($offset, $u), $this->dot($offset, $w)];
+    }
+
+    /**
      * Groups the polygons into areas, pinning the vertices areas share.
      *
      * @return list<list<int>>
      */
     private function areas(): array
     {
-        $polygonCount = count($this->polygonVertices);
         $edgePolygons = [];
-        for ($polygon = 0; $polygon < $polygonCount; $polygon++) {
+        foreach (array_keys($this->polygonVertices) as $polygon) {
             foreach ($this->directedEdges($polygon) as [$a, $b]) {
                 $edgePolygons[$this->edgeKey($a, $b)][] = $polygon;
             }
@@ -200,7 +515,7 @@ class PolygonOptimizer
 
         $areaOf = [];
         $areas = [];
-        for ($seed = 0; $seed < $polygonCount; $seed++) {
+        foreach (array_keys($this->polygonVertices) as $seed) {
             if (isset($areaOf[$seed])) {
                 continue;
             }
@@ -273,10 +588,8 @@ class PolygonOptimizer
                 if (! isset($local[$vertex])) {
                     $local[$vertex] = count($globals);
                     $globals[] = $vertex;
-                    $point = $this->point($vertex);
-                    $offset = [$point[0] - $origin[0], $point[1] - $origin[1], $point[2] - $origin[2]];
-                    $points[] = [$this->dot($offset, $u), $this->dot($offset, $w)];
-                    $points3d[] = $point;
+                    $points[] = $this->project($vertex, $origin, $u, $w);
+                    $points3d[] = $this->point($vertex);
                 }
 
                 return $local[$vertex];
@@ -300,13 +613,24 @@ class PolygonOptimizer
         $colour = $this->polygonColour[$area[0]];
 
         return array_map(
-            fn (array $polygon): string => implode(' ', [
-                count($polygon) === 3 ? '3' : '4',
+            fn (array $polygon): string => $this->polygonText(
                 $colour,
-                ...array_map(fn (int $localId): string => $this->vertexText[$globals[$localId]], $polygon),
-            ]),
+                array_map(fn (int $localId): int => $globals[$localId], $polygon),
+            ),
             $result,
         );
+    }
+
+    /**
+     * @param list<int> $vertices
+     */
+    private function polygonText(string $colour, array $vertices): string
+    {
+        return implode(' ', [
+            count($vertices) === 3 ? '3' : '4',
+            $colour,
+            ...array_map(fn (int $vertex): string => $this->vertexText[$vertex], $vertices),
+        ]);
     }
 
     /**
@@ -469,5 +793,7 @@ class PolygonOptimizer
         $this->polygonColour = [];
         $this->polygonContext = [];
         $this->polygonVertices = [];
+        $this->nextPolygon = 0;
+        $this->united = [];
     }
 }

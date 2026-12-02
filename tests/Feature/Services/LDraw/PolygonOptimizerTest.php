@@ -153,3 +153,69 @@ it('leaves polygons that cannot join an area unchanged', function (array $body) 
         '4 16 1 0 0 2 0 0 2 1 0 1 1 0',
     ]],
 ]);
+
+it('removes polygons that others of the same colour cover', function (array $body, array $expected) {
+    expect(canonicalPolygons(optimizedBodyLines(implode("\n", $body))))->toBe(canonicalPolygons($expected));
+})->with([
+    'an exact duplicate' => [
+        ['4 16 0 0 0 1 0 0 1 1 0 0 1 0', '4 16 0 0 0 1 0 0 1 1 0 0 1 0'],
+        ['4 16 0 0 0 1 0 0 1 1 0 0 1 0'],
+    ],
+    'a polygon inside another' => [
+        ['3 16 1 1 0 2 1 0 2 2 0', '4 16 0 0 0 3 0 0 3 3 0 0 3 0'],
+        ['4 16 0 0 0 3 0 0 3 3 0 0 3 0'],
+    ],
+    'a polygon covered by two together' => [
+        ['4 16 .5 0 0 1.5 0 0 1.5 1 0 .5 1 0', '4 16 0 0 0 1 0 0 1 1 0 0 1 0', '4 16 1 0 0 2 0 0 2 1 0 1 1 0'],
+        ['4 16 0 0 0 2 0 0 2 1 0 0 1 0'],
+    ],
+]);
+
+it('unites two polygons of the same colour that overlap in part', function () {
+    $lines = optimizedBodyLines(implode("\n", [
+        '4 16 0 0 0 2 0 0 2 2 0 0 2 0',
+        '4 16 1 1 0 3 1 0 3 3 0 1 3 0',
+    ]));
+
+    // 4 + 4 less the shared 1: the area only comes to 7 if nothing overlaps
+    $area = array_sum(array_map(function (string $line): float {
+        $points = array_chunk(array_map(floatval(...), array_slice(explode(' ', $line), 2)), 3);
+        $count = count($points);
+
+        return array_sum(array_map(
+            fn (int $i): float => ($points[$i][0] * $points[($i + 1) % $count][1] - $points[($i + 1) % $count][0] * $points[$i][1]) / 2,
+            array_keys($points),
+        ));
+    }, $lines));
+
+    expect($area)->toEqualWithDelta(7.0, 1e-9)
+        ->and(implode("\n", $lines))->toContain('2 1 0')->toContain('1 2 0')->not->toContain('2 2 0')
+        ->and(OPTIMIZER_TEST_HEADER . implode("\n", $lines))->toHaveCheckResult(true, 'ValidLines');
+});
+
+it('leaves overlapping polygons unchanged', function (array $body) {
+    expect(optimizedBodyLines(implode("\n", $body)))->toBe($body);
+})->with([
+    'in different colours' => [['4 16 0 0 0 3 0 0 3 3 0 0 3 0', '4 4 1 1 0 2 1 0 2 2 0 1 2 0']],
+    'facing opposite ways' => [['4 16 0 0 0 3 0 0 3 3 0 0 3 0', '4 16 1 2 0 2 2 0 2 1 0 1 1 0']],
+    'in different planes' => [['4 16 0 0 0 3 0 0 3 3 0 0 3 0', '4 16 1 1 .01 2 1 .01 2 2 .01 1 2 .01']],
+    'crossing an edge another colour uses' => [[
+        '4 16 0 0 0 2 0 0 2 2 0 0 2 0',
+        '4 16 1 1 0 3 1 0 3 3 0 1 3 0',
+        '4 4 2 0 0 4 0 0 4 2 0 2 2 0',
+    ]],
+]);
+
+it('keeps a covered polygon\'s vertex on a seam with another colour', function () {
+    $lines = optimizedBodyLines(implode("\n", [
+        '3 16 1 0 0 1.5 1 0 .5 1 0',
+        '4 16 0 0 0 2 0 0 2 2 0 0 2 0',
+        '3 4 1 0 0 0 -1 0 2 -1 0',
+    ]));
+
+    expect(canonicalPolygons($lines))->toBe(canonicalPolygons([
+        '4 16 2 2 0 0 2 0 1 0 0 2 0 0',
+        '3 16 0 2 0 0 0 0 1 0 0',
+        '3 4 1 0 0 0 -1 0 2 -1 0',
+    ]));
+});
