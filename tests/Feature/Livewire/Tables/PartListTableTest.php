@@ -198,3 +198,27 @@ it('filters on check messages, reading the options once and ignoring checks that
         ->assertCountTableRecords(1)
         ->assertCanSeeTableRecords([$retiredOnly]);
 });
+
+it('filters on the part name without its folders', function (string $operator, string $text, array $expected) {
+    $filenames = ['parts/3001.dat', 'parts/s/3001s01.dat', 'p/48/4-4edge.dat', 'parts/93001.dat'];
+    $parts = collect($filenames)
+        ->mapWithKeys(fn (string $filename) => [$filename => Part::factory()->create(['filename' => $filename])]);
+
+    Livewire::withQueryParams(partListRule('filename', $operator, ['text' => $text]))
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(count($expected))
+        ->assertCanSeeTableRecords($parts->only($expected));
+
+    Livewire::withQueryParams(partListRule('filename', "{$operator}.inverse", ['text' => $text]))
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(count($filenames) - count($expected))
+        ->assertCanSeeTableRecords($parts->except($expected));
+})->with([
+    'starts with' => ['startsWith', '3001', ['parts/3001.dat', 'parts/s/3001s01.dat']],
+    'starts with a backslash path' => ['startsWith', 's\3001', ['parts/3001.dat', 'parts/s/3001s01.dat']],
+    'starts with a slash path' => ['startsWith', '48/4-4', ['p/48/4-4edge.dat']],
+    'contains' => ['contains', '3001', ['parts/3001.dat', 'parts/s/3001s01.dat', 'parts/93001.dat']],
+    'contains a folder' => ['contains', 'parts', []],
+    'ends with' => ['endsWith', '3001.dat', ['parts/3001.dat', 'parts/93001.dat']],
+    'equals' => ['equals', '3001.dat', ['parts/3001.dat']],
+]);

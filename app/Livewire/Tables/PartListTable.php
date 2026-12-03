@@ -140,7 +140,13 @@ class PartListTable extends BasicTable
                     TextConstraint::make('description'),
                     TextConstraint::make('filename')
                         ->label('Part Name')
-                        ->icon(LibraryIcon::File->value),
+                        ->icon(LibraryIcon::File->value)
+                        ->pushOperators([
+                            $this->withoutPath(ContainsOperator::make()),
+                            $this->withoutPath(StartsWithOperator::make()),
+                            $this->withoutPath(EndsWithOperator::make()),
+                            $this->withoutPath(EqualsOperator::make()),
+                        ]),
                     RelationshipConstraint::make('user')
                         ->label('Author')
                         ->icon(LibraryIcon::AuthorConstraint->value)
@@ -295,6 +301,33 @@ class PartListTable extends BasicTable
                     }
                 }
             )
+        );
+    }
+
+    /**
+     * Makes the operator compare only the file name, leaving out any folders in the part's filename or the typed text.
+     */
+    protected function withoutPath(Operator $operator): Operator
+    {
+        return $operator->query(
+            function (Builder $query, Operator $operator): Builder {
+                $settings = $operator->getSettings();
+                if (is_string($settings['text'] ?? null)) {
+                    $settings['text'] = basename(str_replace('\\', '/', $settings['text']));
+                }
+
+                $names = Part::query()
+                    ->fromSub(
+                        Part::select('id')->selectRaw("substring_index(filename, '/', -1) as name"),
+                        'names'
+                    )
+                    ->select('names.id');
+
+                return $query->whereIn(
+                    $query->qualifyColumn('id'),
+                    (clone $operator)->settings($settings)->apply($names, 'names.name')
+                );
+            }
         );
     }
 
