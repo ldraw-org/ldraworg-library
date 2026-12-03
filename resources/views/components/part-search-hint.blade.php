@@ -9,7 +9,6 @@
         . '<li>Words need at least 2 characters</li>'
         . '<li>Dimensions: <b>2x2</b> or <b>2 x 2 x 1.667</b></li>'
         . '<li>Decimals: <b>1.2</b></li>'
-        . '<li>Hyphens become <b>d</b> and only match file names: <b>4-4edge</b>. For other text, leave out the hyphen part: <b>375</b> for 375-2</li>'
         . '</ul>'
     );
 @endphp

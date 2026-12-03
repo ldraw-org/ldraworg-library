@@ -55,22 +55,27 @@ class SearchNormalizer
      * Examples:
      *  "Brick  2 x  2 x  1" -> "Brick 2x2 x1"
      *  "Cocoon  4 x  4 x  1.667" -> "Cocoon 4x4 x1p667"
+     *  "Set 375-2" -> "Set 375d2"
      */
     public static function indexText(?string $text): string
     {
-        return Str::squish(self::normalizeNumbers($text ?? ''));
+        return Str::squish(self::normalizeText($text ?? ''));
     }
 
     /**
-     * Normalize dimensions and decimal numbers.
+     * Normalize dimensions, decimal numbers and hyphenated words.
      *
      * Only the first two dimensions are one word: the index matches parts of words, so a
      * search for 2x2 would otherwise match 1x2x2.
      */
-    protected static function normalizeNumbers(string $text): string
+    protected static function normalizeText(string $text): string
     {
-        // The index splits words on a period: 3.18 -> 3p18
-        $text = preg_replace('/(?<=\d)\.(?=\d)/', 'p', self::joinDimensions($text));
+        // The index splits words on a period or hyphen: 3.18 -> 3p18, 375-2 -> 375d2
+        $text = preg_replace(
+            ['/(?<=\d)\.(?=\d)/', '/(?<=\w)-(?=\w)/'],
+            ['p', 'd'],
+            self::joinDimensions($text)
+        );
 
         return preg_replace_callback(
             '/(\d[\dp]*x\d[\dp]*)((?:x\d[\dp]*)+)/i',
@@ -105,13 +110,14 @@ class SearchNormalizer
 
         $token = trim($token);
 
-        $token = preg_replace('/(?<!^)-/', 'd', $token);
+        // A trailing hyphen would be a boolean operator
+        $token = rtrim($token, '-');
 
         // Example: collapse multiple spaces
         $token = preg_replace('/\s+/', ' ', $token);
 
         $isWord = !str_contains($token, ' ');
-        $token = self::normalizeNumbers($token);
+        $token = self::normalizeText($token);
 
         // Lowercase for consistency
         $token = mb_strtolower($token);
