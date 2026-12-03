@@ -2,13 +2,11 @@
 
 namespace App\Livewire\Tables;
 
-use App\Enums\Permission;
 use App\Filament\Tables\Columns\UserRoleIconColumn;
 use App\Models\User;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
-use Illuminate\Support\Facades\Auth;
 
 /**
  * @property Table $table

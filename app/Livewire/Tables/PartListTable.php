@@ -16,6 +16,7 @@ use App\Enums\PartTypeQualifier;
 use App\Models\Part\Part;
 use App\Models\User;
 use Filament\Tables\Enums\FiltersLayout;
+use Filament\Tables\Filters\BaseFilter;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\QueryBuilder;
 use Filament\Tables\Filters\QueryBuilder\Constraints\BooleanConstraint;
@@ -152,13 +153,14 @@ class PartListTable extends BasicTable
             ->recordUrl(fn (Part $p) => route('parts.show', ['part' => $p]));
     }
 
+    /**
+     * @return array<BaseFilter>
+     */
     protected function filters(): array
     {
         return [
             TernaryFilter::make('library_status')
                 ->label('Library Status')
-                ->nullable()
-                ->attribute('part_release_id')
                 ->placeholder('All parts')
                 ->trueLabel('Official Parts')
                 ->falseLabel('Unofficial Parts')

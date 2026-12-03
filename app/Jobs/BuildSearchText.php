@@ -14,8 +14,6 @@ class BuildSearchText implements ShouldQueue
 {
     use Queueable;
 
-    public $timeout = 1800;
-
     public function handle(): void
     {
         // The search text is not a change to the part, so keep its updated_at
