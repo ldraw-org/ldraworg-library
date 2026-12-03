@@ -118,12 +118,17 @@ class PostReleaseCleanup
             return [];
         }
 
-        $parents = DB::table('related_parts')->select('parent_id')->whereIn('subpart_id', $partIds);
-        $users = DB::table('related_parts')
-            ->join('using_parts', 'using_parts.id', '=', 'related_parts.subpart_id')
-            ->select('related_parts.parent_id');
+        $part = new Part();
+        $pivotTable = $part->getPivotTableName();
 
-        return (new Part())->newQuery()->getQuery()
+        $parents = DB::table($pivotTable)
+            ->select($part->getQualifiedParentKeyName())
+            ->whereIn($part->getQualifiedChildKeyName(), $partIds);
+        $users = DB::table($pivotTable)
+            ->join('using_parts', 'using_parts.id', '=', $part->getQualifiedChildKeyName())
+            ->select($part->getQualifiedParentKeyName());
+
+        return $part->newQuery()->getQuery()
             ->withRecursiveExpression('using_parts', $parents->union($users), ['id'])
             ->from('using_parts')
             ->pluck('id')

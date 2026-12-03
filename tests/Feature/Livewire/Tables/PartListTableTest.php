@@ -222,3 +222,92 @@ it('filters on the part name without its folders', function (string $operator, s
     'ends with' => ['endsWith', '3001.dat', ['parts/3001.dat', 'parts/93001.dat']],
     'equals' => ['equals', '3001.dat', ['parts/3001.dat']],
 ]);
+
+it('negates a history filter by leaving out parts with a matching entry', function (string $type, string $operator, Closure $settings) {
+    $author = User::factory()->create();
+    $other = User::factory()->create();
+    $matchingEntry = ['user_id' => $author->id, 'comment' => 'BFC', 'created_at' => '2024-05-10 12:00:00'];
+    $otherEntry = ['user_id' => $other->id, 'comment' => 'Renamed', 'created_at' => '2020-01-01 12:00:00'];
+
+    $mixed = Part::factory()->create();
+    $mixed->history()->createMany([$matchingEntry, $otherEntry]);
+    $different = Part::factory()->create();
+    $different->history()->create($otherEntry);
+    $none = Part::factory()->create();
+
+    Livewire::withQueryParams(partListRule($type, $operator, $settings($author)))
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(1)
+        ->assertCanSeeTableRecords([$mixed]);
+
+    Livewire::withQueryParams(partListRule($type, "{$operator}.inverse", $settings($author)))
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(2)
+        ->assertCanSeeTableRecords([$different, $none]);
+})->with([
+    'author' => ['hist_user', 'is', fn (User $author) => ['values' => [$author->id]]],
+    'comment contains' => ['history_comment', 'contains', fn () => ['text' => 'BF']],
+    'comment starts with' => ['history_comment', 'startsWith', fn () => ['text' => 'BF']],
+    'comment ends with' => ['history_comment', 'endsWith', fn () => ['text' => 'FC']],
+    'comment equals' => ['history_comment', 'equals', fn () => ['text' => 'BFC']],
+    'after' => ['history_date', 'isAfter', fn () => ['date' => '2024-01-01']],
+    'on date' => ['history_date', 'isDate', fn () => ['date' => '2024-05-10']],
+    'in month' => ['history_date', 'isMonth', fn () => ['month' => 5]],
+    'in year' => ['history_date', 'isYear', fn () => ['year' => 2024]],
+]);
+
+it('lists every part when a negated history filter has no values', function () {
+    Part::factory()->create()->history()->create(['user_id' => User::factory()->create()->id, 'comment' => 'BFC']);
+    Part::factory()->create();
+
+    Livewire::withQueryParams(partListRule('hist_user', 'is.inverse', ['values' => []]))
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(2);
+});
+
+it('ignores rules in the url that it does not know and keeps the rest', function (array $rules) {
+    $cw = Part::factory()->create(['bfc' => 'CW']);
+    Part::factory()->create(['bfc' => 'CCW']);
+    $known = ['type' => 'bfc', 'data' => ['operator' => 'is', 'settings' => ['values' => ['CW']]]];
+
+    Livewire::withQueryParams(['tableFilters' => ['queryBuilder' => ['rules' => ['known' => $known, ...$rules]]]])
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(1)
+        ->assertCanSeeTableRecords([$cw]);
+})->with(function () {
+    $body = ['type' => 'body', 'data' => ['operator' => 'contains', 'settings' => ['text' => 'a']]];
+    $bfc = ['type' => 'bfc', 'data' => ['operator' => 'is', 'settings' => ['values' => ['CW']]]];
+    $or = fn (mixed $groups): array => ['old' => ['type' => 'or', 'data' => ['groups' => $groups]]];
+
+    return [
+        'removed constraint' => [['old' => $body]],
+        'no type' => [['old' => ['data' => []]]],
+        'no data' => [['old' => ['type' => 'bfc']]],
+        'not an array' => [['old' => 'body']],
+        'in an or group' => [$or(['a' => ['rules' => ['old' => $body]], 'b' => ['rules' => ['bfc' => $bfc]]])],
+        'in every or group' => [$or(['a' => ['rules' => ['old' => $body]]])],
+        'malformed or groups' => [$or('x')],
+    ];
+});
+
+it('lists every part when the query builder state in the url is malformed', function (mixed $state) {
+    Part::factory()->count(2)->create();
+
+    Livewire::withQueryParams(['tableFilters' => ['queryBuilder' => $state]])
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(2);
+})->with(['x', [['rules' => 'x']]]);
+
+it('still applies or groups from the url', function () {
+    $cw = Part::factory()->create(['bfc' => 'CW']);
+    $none = Part::factory()->create(['bfc' => null]);
+    Part::factory()->create(['bfc' => 'CCW']);
+
+    Livewire::withQueryParams(['tableFilters' => ['queryBuilder' => ['rules' => ['or' => ['type' => 'or', 'data' => ['groups' => [
+        'a' => ['rules' => ['x' => ['type' => 'bfc', 'data' => ['operator' => 'is', 'settings' => ['values' => ['CW']]]]]],
+        'b' => ['rules' => ['y' => ['type' => 'bfc', 'data' => ['operator' => 'isFilled.inverse', 'settings' => []]]]],
+    ]]]]]]])
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(2)
+        ->assertCanSeeTableRecords([$cw, $none]);
+});
