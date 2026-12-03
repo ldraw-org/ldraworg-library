@@ -26,6 +26,7 @@ use App\Models\Traits\HasPartRelease;
 use App\Models\Traits\HasUser;
 use App\Models\User;
 use App\Models\Vote;
+use App\Services\SearchNormalizer;
 use Illuminate\Database\Eloquent\Attributes\CollectedBy;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -326,7 +327,7 @@ class Part extends Model implements HasMedia
     #[Scope]
     protected function searchFull(Builder $query, string $search): void
     {
-        $normalized = \App\Services\SearchNormalizer::booleanMode(Str::limit($search, 100, '', preserveWords: true));
+        $normalized = SearchNormalizer::booleanMode(Str::limit($search, 100, '', preserveWords: true));
         $query->whereRaw(
             "MATCH(search_text) AGAINST (? IN BOOLEAN MODE)",
             [$normalized]
@@ -833,11 +834,11 @@ class Part extends Model implements HasMedia
         $file = str_replace('-', 'd', $this->filename);
         $filename = basename($file);
         $baseName = basename($file, '.dat');
-        $description = $this->prepareNumericText($this->description);
+        $description = SearchNormalizer::indexText($this->description);
 
-        $keywords = $this->keywords->pluck('keyword')->map(fn ($k) => $this->prepareNumericText($k))->implode(' | ');
-        $hist = $this->history->pluck('comment')->map(fn ($c) => $this->prepareNumericText($c))->implode(' | ');
-        $help = collect($this->help ?? [])->map(fn ($h) => $this->prepareNumericText($h))->implode(' | ');
+        $keywords = $this->keywords->pluck('keyword')->map(fn ($k) => SearchNormalizer::indexText($k))->implode(' | ');
+        $hist = $this->history->pluck('comment')->map(fn ($c) => SearchNormalizer::indexText($c))->implode(' | ');
+        $help = collect($this->help ?? [])->map(fn ($h) => SearchNormalizer::indexText($h))->implode(' | ');
 
         $search_text = [
             $baseName,
@@ -852,18 +853,6 @@ class Part extends Model implements HasMedia
         $finalString = implode(" | ", array_filter($search_text));
         $this->search_text = str_replace(['"', "'"], '', $finalString);
         $this->saveQuietly();
-    }
-
-    private function prepareNumericText(?string $text): string
-    {
-        if (!$text) {
-            return '';
-        }
-
-        $text = preg_replace('/(\d+)\s*x\s*(\d+)/i', '$1x$2', $text);
-        $text = preg_replace('/(\d+)\.(\d+)/', '$1.$2 $1p$2', $text);
-
-        return Str::squish($text);
     }
 
     public function statusCode(): string

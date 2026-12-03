@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Str;
+
 class SearchNormalizer
 {
     /**
@@ -11,11 +13,14 @@ class SearchNormalizer
      * Examples:
      *  "brick 1x2" -> "+brick +1x2"
      *  "type 1 -obsolete" -> "+type +1 -obsolete"
-     *  '"Charles The Great"' -> '+"Charles The Great"'
+     *  '"Charles The Great"' -> '+"charles the great"'
+     *  'brick 2 x 2 x 1.667' -> '+brick +"2x2 x1p667"'
+     *  'brick -"2 x 2"' -> '+brick -"2x2"'
      */
     public static function booleanMode(string $input): string
     {
-        $input = trim($input);
+        // Before splitting into terms so that unquoted dimensions stay together
+        $input = self::joinDimensions(trim($input));
 
         if (empty($input)) {
             return '';
@@ -23,30 +28,63 @@ class SearchNormalizer
 
         $tokens = [];
         $pattern = '/
-            (\([^(]+\)|"[^"]+"|\S+)   # match quoted phrases OR non-space sequences
+            (\([^(]+\)|[+-]?"[^"]+"|\S+)   # match quoted phrases OR non-space sequences
         /x';
 
         preg_match_all($pattern, $input, $matches);
 
         foreach ($matches[0] as $token) {
-            $token = trim($token);
+            preg_match('/^([+-]?)(.*)$/s', trim($token), $parts);
+            $sign = $parts[1] === '-' ? '-' : '+'; // default AND
 
-            // Normalize token (example: collapse whitespace inside phrases, fix 1 x 2 -> 1x2)
-            $token = self::normalizeToken($token);
+            $term = self::normalizeToken($parts[2]);
 
-            // Skip if token is empty after normalization
-            if ($token === '' || mb_strlen($token) < 2) {
+            // Skip terms too short for the index
+            if (mb_strlen(trim($term, '" ')) < 2) {
                 continue;
             }
 
-            // If token already starts with + or -, leave it
-            if (preg_match('/^[\+\-]/', $token) && mb_strlen($token) > 2) {
-                $tokens[] = $token;
-            } else {
-                $tokens[] = '+' . $token; // default AND
-            }
+            $tokens[] = $sign . $term;
         }
         return implode(' ', $tokens);
+    }
+
+    /**
+     * Prepare text for the fulltext index so that it matches normalized searches.
+     *
+     * Examples:
+     *  "Brick  2 x  2 x  1" -> "Brick 2x2 x1"
+     *  "Cocoon  4 x  4 x  1.667" -> "Cocoon 4x4 x1p667"
+     */
+    public static function indexText(?string $text): string
+    {
+        return Str::squish(self::normalizeNumbers($text ?? ''));
+    }
+
+    /**
+     * Normalize dimensions and decimal numbers.
+     *
+     * Only the first two dimensions are one word: the index matches parts of words, so a
+     * search for 2x2 would otherwise match 1x2x2.
+     */
+    protected static function normalizeNumbers(string $text): string
+    {
+        // The index splits words on a period: 3.18 -> 3p18
+        $text = preg_replace('/(?<=\d)\.(?=\d)/', 'p', self::joinDimensions($text));
+
+        return preg_replace_callback(
+            '/(\d[\dp]*x\d[\dp]*)((?:x\d[\dp]*)+)/i',
+            fn (array $matches): string => $matches[1] . str_ireplace('x', ' x', $matches[2]),
+            $text
+        );
+    }
+
+    /**
+     * Remove the spaces in dimensions: 2 x 2 x 1 -> 2x2x1
+     */
+    protected static function joinDimensions(string $text): string
+    {
+        return preg_replace('/(?<=\d)\s*x\s*(?=\d)/i', 'x', $text);
     }
 
     /**
@@ -72,16 +110,14 @@ class SearchNormalizer
         // Example: collapse multiple spaces
         $token = preg_replace('/\s+/', ' ', $token);
 
-        // Optional: normalize dimensions 1 x 2 -> 1x2
-        $token = preg_replace('/(\d)\s*x\s*(\d)/i', '$1x$2', $token);
-
-        // Optional: normalize decimal numbers 3.18 -> 3_18
-        $token = preg_replace('/(\d+)\.(\d+)/', '$1p$2', $token);
+        $isWord = !str_contains($token, ' ');
+        $token = self::normalizeNumbers($token);
 
         // Lowercase for consistency
         $token = mb_strtolower($token);
 
-        if ($isPhrase) {
+        // A word with three or more dimensions is now several words
+        if ($isPhrase || ($isWord && str_contains($token, ' '))) {
             $token = '"' . $token . '"';
         }
 

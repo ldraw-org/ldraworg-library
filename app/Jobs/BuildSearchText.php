@@ -18,6 +18,9 @@ class BuildSearchText implements ShouldQueue
 
     public function handle(): void
     {
-        Part::with(['history', 'keywords'])->cursor()->each(fn (Part $p) => $p->setSearchText());
+        // The search text is not a change to the part, so keep its updated_at
+        Part::withoutTimestamps(
+            fn () => Part::with(['history', 'keywords'])->lazyById(500)->each(fn (Part $p) => $p->setSearchText())
+        );
     }
 }
