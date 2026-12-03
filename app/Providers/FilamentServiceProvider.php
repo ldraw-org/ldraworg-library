@@ -3,14 +3,18 @@
 namespace App\Providers;
 
 use App\Enums\LibraryIcon;
+use App\Livewire\Tables\PartListTable;
 use Filament\Support\View\SupportIconAlias;
 use Filament\Tables\View\TablesIconAlias;
+use Filament\Tables\View\TablesRenderHook;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\ServiceProvider;
 use Filament\Support\Colors\Color;
 use Filament\Support\Facades\FilamentColor;
 use Filament\Forms\Components\Select;
 use Filament\Support\Facades\FilamentIcon;
+use Filament\Support\Facades\FilamentView;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 
@@ -58,6 +62,12 @@ class FilamentServiceProvider extends ServiceProvider
                 ->paginated([10, 25, 50, 100])
                 ->defaultPaginationPageOption(Auth::user()?->records_per_page ?? 25);
         });
+
+        FilamentView::registerRenderHook(
+            TablesRenderHook::TOOLBAR_SEARCH_AFTER,
+            fn (): View => view('components.part-search-hint'),
+            scopes: PartListTable::class,
+        );
 
         FilamentIcon::register([
             SupportIconAlias::PAGINATION_FIRST_BUTTON => LibraryIcon::PageFirst->value,
