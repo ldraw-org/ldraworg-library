@@ -266,16 +266,20 @@ class Part extends Model implements HasMedia
     #[Scope]
     protected function hasAncestorWithStatus(Builder $query, array $statuses): void
     {
-        $subparts = DB::table('related_parts')
-            ->join('parts', 'parts.id', '=', 'related_parts.parent_id')
-            ->select('related_parts.subpart_id')
-            ->whereIn('parts.part_status', $statuses);
-        $nestedSubparts = DB::table('related_parts')
-            ->join('used_parts', 'used_parts.id', '=', 'related_parts.parent_id')
-            ->select('related_parts.subpart_id');
+        // Not $this: the graph relations point their model's table at the recursive expression
+        $part = new self();
+        $pivotTable = $part->getPivotTableName();
+
+        $subparts = DB::table($pivotTable)
+            ->join($part->getTable(), $part->getQualifiedKeyName(), '=', $part->getQualifiedParentKeyName())
+            ->select($part->getQualifiedChildKeyName())
+            ->whereIn($part->qualifyColumn('part_status'), $statuses);
+        $nestedSubparts = DB::table($pivotTable)
+            ->join('used_parts', 'used_parts.id', '=', $part->getQualifiedParentKeyName())
+            ->select($part->getQualifiedChildKeyName());
 
         $query->whereIn(
-            $query->qualifyColumn('id'),
+            $query->getModel()->getQualifiedKeyName(),
             DB::table('used_parts')
                 ->select('id')
                 ->withRecursiveExpression('used_parts', $subparts->union($nestedSubparts), ['id'])
