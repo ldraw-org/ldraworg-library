@@ -6,6 +6,7 @@ use App\Livewire\Tables\PartListTable;
 use App\Models\Part\Part;
 use App\Models\User;
 use App\Models\Vote;
+use App\Services\Check\Enums\PartError;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -13,12 +14,13 @@ use Livewire\Livewire;
 uses(RefreshDatabase::class);
 
 /**
+ * @param array<string, mixed> $settings
  * @return array<string, mixed>
  */
-function partListRule(string $type, string $operator): array
+function partListRule(string $type, string $operator, array $settings = []): array
 {
     return ['tableFilters' => ['queryBuilder' => ['rules' => [
-        'rule' => ['type' => $type, 'data' => ['operator' => $operator, 'settings' => []]],
+        'rule' => ['type' => $type, 'data' => ['operator' => $operator, 'settings' => $settings]],
     ]]]];
 }
 
@@ -112,4 +114,87 @@ it('does not run more queries for each official part with a fix', function () {
     $createFix();
 
     expect($countQueries())->toBe($queriesForOne);
+});
+
+it('includes parts with no value in a negated filter', function (string $column, string $operator, string $value, string $other) {
+    $matching = Part::factory()->create([$column => $value]);
+    $different = Part::factory()->create([$column => $other]);
+    $empty = Part::factory()->create([$column => null]);
+    $settings = $operator === 'is' ? ['values' => [$value]] : ['text' => $value];
+
+    Livewire::withQueryParams(partListRule($column, $operator, $settings))
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(1)
+        ->assertCanSeeTableRecords([$matching]);
+
+    Livewire::withQueryParams(partListRule($column, "{$operator}.inverse", $settings))
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(2)
+        ->assertCanSeeTableRecords([$different, $empty]);
+})->with([
+    ['type_qualifier', 'is', 'Alias', 'Physical_Colour'],
+    ['category', 'is', 'Brick', 'Plate'],
+    ['bfc', 'is', 'CCW', 'CW'],
+    ['cmdline', 'contains', '-c1', '-c2'],
+    ['cmdline', 'startsWith', '-c1', '-c2'],
+    ['cmdline', 'endsWith', '-c1', '-c2'],
+    ['cmdline', 'equals', '-c1', '-c2'],
+]);
+
+it('lists every part when a negated filter has no values', function () {
+    Part::factory()->create();
+    Part::factory()->create(['bfc' => null]);
+
+    Livewire::withQueryParams(partListRule('bfc', 'is.inverse', ['values' => []]))
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(2);
+});
+
+it('links to the parts by an author', function () {
+    $part = Part::factory()->create();
+    Part::factory()->create();
+
+    parse_str(parse_url(PartListTable::authorUrl($part->user), PHP_URL_QUERY), $query);
+
+    Livewire::withQueryParams($query)
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(1)
+        ->assertCanSeeTableRecords([$part]);
+});
+
+it('filters on the history author and names them by author string', function () {
+    $author = User::factory()->create();
+    $part = Part::factory()->create();
+    $part->history()->create(['user_id' => $author->id, 'comment' => 'Fixed']);
+    Part::factory()->create();
+
+    Livewire::withQueryParams(partListRule('hist_user', 'is', ['values' => [$author->id]]))
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(1)
+        ->assertCanSeeTableRecords([$part])
+        ->assertSee($author->fresh()->author_string);
+});
+
+it('filters on check messages, reading the options once and ignoring checks that no longer exist', function () {
+    $part = Part::factory()->create();
+    $retiredOnly = Part::factory()->create();
+    $part->check_messages()->create(['check' => PartError::BfcNotCcw]);
+    DB::table('check_messages')->insert(['part_id' => $retiredOnly->id, 'check_type' => 'errors', 'check' => 'retired.check']);
+    $settings = ['values' => [PartError::BfcNotCcw->value]];
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    Livewire::withQueryParams(partListRule('check_messages', 'is', $settings))
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(1)
+        ->assertCanSeeTableRecords([$part]);
+    $optionQueries = collect(DB::getQueryLog())->filter(fn (array $query) => str_contains($query['query'], 'select distinct `check_type`'));
+    DB::disableQueryLog();
+
+    expect($optionQueries)->toHaveCount(1);
+
+    Livewire::withQueryParams(partListRule('check_messages', 'is.inverse', $settings))
+        ->test(PartListTable::class)
+        ->assertCountTableRecords(1)
+        ->assertCanSeeTableRecords([$retiredOnly]);
 });

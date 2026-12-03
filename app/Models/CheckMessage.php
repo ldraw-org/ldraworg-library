@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Casts\CheckItemCast;
 use App\Collections\CheckMessageCollection;
 use App\Models\Traits\HasPart;
+use App\Services\Check\Contracts\CheckItem;
 use App\Services\Check\Enums\CheckType;
 use App\Services\Check\Traits\RendersCheckMessage;
 use Illuminate\Database\Eloquent\Attributes\CollectedBy;
@@ -44,19 +45,20 @@ class CheckMessage extends Model
         });
     }
 
+    /**
+     * The checks that parts currently have messages for, leaving out any that no longer exist.
+     *
+     * @return array<string, string>
+     */
     public static function distinctCheckOptions(): array
     {
         return DB::table('check_messages')
             ->select(['check_type', 'check'])
             ->distinct()
             ->get()
-            ->mapWithKeys(function ($row) {
-                $check = CheckType::from($row->check_type)->enumClass()::from($row->check);
-                $key = "{$row->check_type}:{$row->check}";
-
-                return [$key => $check->isMultiLine() ? $check->multiLineHeader() : $check->description()];
-            })
+            ->map(fn (object $row): ?CheckItem => CheckType::tryFrom($row->check_type)?->enumClass()::tryFrom($row->check))
+            ->filter()
+            ->mapWithKeys(fn (CheckItem $check): array => [$check->value => $check->label()])
             ->all();
     }
-
 }

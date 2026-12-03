@@ -9,6 +9,7 @@ use Filament\Schemas\Components\Fieldset;
 use App\Enums\License;
 use App\Enums\Permission;
 use App\Livewire\Dashboard\BasicResourceManagePage;
+use App\Livewire\Tables\PartListTable;
 use App\Models\User;
 use App\Settings\LibrarySettings;
 use Filament\Forms\Components\Checkbox;
@@ -54,7 +55,7 @@ class UserManagePage extends BasicResourceManagePage
                 TextColumn::make('parts_count')
                     ->counts('parts')
                     ->sortable()
-                    ->url(fn (User $u) => route('parts.list', ['tableSearch' => "\"Author: $u->realname\""]))
+                    ->url(fn (User $u) => PartListTable::authorUrl($u))
             ])
             ->filters([
                 SelectFilter::make('license')

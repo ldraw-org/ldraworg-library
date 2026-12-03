@@ -2,8 +2,9 @@
 
 namespace App\Livewire\Tables;
 
+use App\Filament\Tables\Constraints\AuthorConstraint;
 use App\Filament\Tables\PartTable;
-use App\Services\Check\Enums\CheckType;
+use App\Models\CheckMessage;
 use Filament\Actions\Action;
 use Filament\Support\Enums\Width;
 use App\Enums\LibraryIcon;
@@ -20,18 +21,21 @@ use Filament\Tables\Filters\QueryBuilder;
 use Filament\Tables\Filters\QueryBuilder\Constraints\BooleanConstraint;
 use Filament\Tables\Filters\QueryBuilder\Constraints\Constraint;
 use Filament\Tables\Filters\QueryBuilder\Constraints\DateConstraint;
-use Filament\Tables\Filters\QueryBuilder\Constraints\Operators\Operator;
+use Filament\QueryBuilder\Constraints\Operators\Operator;
 use Filament\Tables\Filters\QueryBuilder\Constraints\RelationshipConstraint;
 use Filament\Tables\Filters\QueryBuilder\Constraints\RelationshipConstraint\Operators\IsRelatedToOperator;
 use Filament\Tables\Filters\QueryBuilder\Constraints\SelectConstraint;
 use Filament\Tables\Filters\QueryBuilder\Constraints\SelectConstraint\Operators\IsOperator;
 use Filament\Tables\Filters\QueryBuilder\Constraints\TextConstraint;
+use Filament\Tables\Filters\QueryBuilder\Constraints\TextConstraint\Operators\ContainsOperator;
+use Filament\Tables\Filters\QueryBuilder\Constraints\TextConstraint\Operators\EndsWithOperator;
+use Filament\Tables\Filters\QueryBuilder\Constraints\TextConstraint\Operators\EqualsOperator;
+use Filament\Tables\Filters\QueryBuilder\Constraints\TextConstraint\Operators\StartsWithOperator;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
 
 class PartListTable extends BasicTable
@@ -55,6 +59,19 @@ class PartListTable extends BasicTable
     {
         $search = request()->query('tableSearch');
         $this->tableSearch = is_string($search) ? $search : '';
+    }
+
+    /**
+     * The url of the list filtered to the parts by the author.
+     */
+    public static function authorUrl(User $user): string
+    {
+        return route('parts.list', ['tableFilters' => ['queryBuilder' => ['rules' => [
+            'author' => [
+                'type' => 'user',
+                'data' => ['operator' => 'isRelatedTo', 'settings' => ['value' => [$user->id]]],
+            ],
+        ]]]]);
     }
 
     public function table(Table $table): Table
@@ -134,13 +151,10 @@ class PartListTable extends BasicTable
                                 ->searchable()
                                 ->multiple(),
                         ),
-                    SelectConstraint::make('hist_user')
+                    AuthorConstraint::make('hist_user')
                         ->label('History Author')
-                        ->icon(LibraryIcon::AuthorConstraint->value)
                         ->relationship(name: 'history', titleAttribute: 'user_id')
-                        ->options(User::whereHas('part_history')->pluck('name', 'id'))
-                        ->multiple()
-                        ->searchable(),
+                        ->multiple(),
                     SelectConstraint::make('type')
                         ->label('!LDRAW_ORG Type')
                         ->options(PartType::class)
@@ -148,7 +162,8 @@ class PartListTable extends BasicTable
                     SelectConstraint::make('type_qualifier')
                         ->label('Alias/Physical Colour/Flex Section')
                         ->options(PartTypeQualifier::options())
-                        ->multiple(),
+                        ->multiple()
+                        ->pushOperators([$this->withNulls(IsOperator::make())]),
                     RelationshipConstraint::make('release')
                         ->selectable(
                             IsRelatedToOperator::make()
@@ -159,22 +174,10 @@ class PartListTable extends BasicTable
                         ->options(PartCategory::class)
                         ->searchable()
                         ->icon(LibraryIcon::CategoryConstraint->value)
-                        ->multiple(),
+                        ->multiple()
+                        ->pushOperators([$this->withNulls(IsOperator::make())]),
                     SelectConstraint::make('check_messages')
-                        ->options(
-                            fn () =>
-                            DB::table('check_messages')
-                                ->select(['check_type', 'check'])
-                                ->distinct()
-                                ->get()
-                                ->mapWithKeys(function ($row) {
-                                    $check = CheckType::from($row->check_type)->enumClass()::from($row->check);
-
-                                    return [
-                                        $check->value => $check->label()
-                                    ];
-                                })
-                        )
+                        ->options(fn (): array => $this->checkOptions())
                         ->searchable()
                         ->optionsLimit(100)
                         ->icon(LibraryIcon::Error->value)
@@ -211,7 +214,9 @@ class PartListTable extends BasicTable
                             'CW' => 'CW',
                             'CCW' => 'CCW',
                         ])
-                        ->multiple(),
+                        ->multiple()
+                        ->nullable()
+                        ->pushOperators([$this->withNulls(IsOperator::make())]),
                     SelectConstraint::make('license')
                         ->options(License::options())
                         ->icon(LibraryIcon::License->value)
@@ -220,7 +225,13 @@ class PartListTable extends BasicTable
                         ->relationship(name: 'history', titleAttribute: 'created_at'),
                     TextConstraint::make('history_comment')
                         ->relationship(name: 'history', titleAttribute: 'comment'),
-                    TextConstraint::make('cmdline'),
+                    TextConstraint::make('cmdline')
+                        ->pushOperators([
+                            $this->withNulls(ContainsOperator::make()),
+                            $this->withNulls(StartsWithOperator::make()),
+                            $this->withNulls(EndsWithOperator::make()),
+                            $this->withNulls(EqualsOperator::make()),
+                        ]),
                     BooleanConstraint::make('is_pattern'),
                     BooleanConstraint::make('is_composite'),
                     BooleanConstraint::make('is_dual_mould'),
@@ -267,5 +278,33 @@ class PartListTable extends BasicTable
                         ->emptyable(),
                 ]),
         ];
+    }
+
+    /**
+     * Makes the negated operator also match parts with no value, which SQL comparisons leave out.
+     */
+    protected function withNulls(Operator $operator): Operator
+    {
+        return $operator->query(
+            fn (Builder $query, string $qualifiedColumn, bool $isInverse, Operator $operator) => $query->where(
+                function (Builder $query_inner) use ($qualifiedColumn, $isInverse, $operator): void {
+                    $operator->apply($query_inner, $qualifiedColumn);
+
+                    if ($isInverse && $query_inner->getQuery()->wheres !== []) {
+                        $query_inner->orWhereNull($qualifiedColumn);
+                    }
+                }
+            )
+        );
+    }
+
+    /**
+     * The query builder reads its options many times in a request.
+     *
+     * @return array<string, string>
+     */
+    protected function checkOptions(): array
+    {
+        return once(fn (): array => CheckMessage::distinctCheckOptions());
     }
 }

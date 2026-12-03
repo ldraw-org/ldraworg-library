@@ -38,7 +38,6 @@ class PartTable
                     fn (Builder $q) => $q->unofficial()
                 )
             )
-            ->defaultSort(fn (Builder $q) => $q->orderByStatus()->orderBy('part_type_id', 'asc')->orderBy('description', 'asc'))
             ->columns(self::columns())
             ->filters(self::filters($official), layout: FiltersLayout::AboveContent)
             ->recordActions(self::actions())
