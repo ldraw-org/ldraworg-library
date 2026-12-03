@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Spatie\Image\Enums\Fit;
 use Spatie\MediaLibrary\HasMedia;
@@ -252,6 +253,33 @@ class Part extends Model implements HasMedia
         $query->where(function ($q) use ($name) {
             $q->orWhere('filename', "p/{$name}")->orWhere('filename', "parts/{$name}");
         });
+    }
+
+    /**
+     * The parts used, directly or through other parts, by a part with one of the statuses.
+     *
+     * Walks down once from the parts with the statuses. Checking the ancestors of each part
+     * (e.g. whereHas('ancestors')) runs a recursive query for every row.
+     *
+     * @param array<PartStatus> $statuses
+     */
+    #[Scope]
+    protected function hasAncestorWithStatus(Builder $query, array $statuses): void
+    {
+        $subparts = DB::table('related_parts')
+            ->join('parts', 'parts.id', '=', 'related_parts.parent_id')
+            ->select('related_parts.subpart_id')
+            ->whereIn('parts.part_status', $statuses);
+        $nestedSubparts = DB::table('related_parts')
+            ->join('used_parts', 'used_parts.id', '=', 'related_parts.parent_id')
+            ->select('related_parts.subpart_id');
+
+        $query->whereIn(
+            $query->qualifyColumn('id'),
+            DB::table('used_parts')
+                ->select('id')
+                ->withRecursiveExpression('used_parts', $subparts->union($nestedSubparts), ['id'])
+        );
     }
 
     /**

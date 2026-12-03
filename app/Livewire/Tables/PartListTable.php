@@ -45,20 +45,26 @@ class PartListTable extends BasicTable
     /**
      * @var ?string
      */
+    #[Url(except: '')]
     public $tableSearch = '';
 
-    public function mount()
+    /**
+     * Read the raw search because #[Url] JSON decodes it, e.g. stripping the quotes from a quoted phrase.
+     */
+    public function mount(): void
     {
-        $this->tableSearch = request()->query('tableSearch', '');
+        $search = request()->query('tableSearch');
+        $this->tableSearch = is_string($search) ? $search : '';
     }
 
     public function table(Table $table): Table
     {
         return $table
-            ->query(Part::with('votes', 'official_part', 'unofficial_part'))
+            ->query(Part::with('votes', 'official_part', 'unofficial_part.votes', 'unofficial_part.official_part'))
             ->columns(PartTable::columns())
             ->recordActions(PartTable::actions())
-            ->persistFiltersInSession()
+            ->persistFiltersInSession(false)
+            ->persistSearchInSession(false)
             ->filters($this->filters(), layout: FiltersLayout::Modal)
             ->searchable()
             ->filtersTriggerAction(
@@ -98,7 +104,7 @@ class PartListTable extends BasicTable
                 ->visible(fn () => Auth::check()),
             Filter::make('parent_ready_for_admin')
                 ->label('Has a parent ready for admin')
-                ->query(fn (Builder $query) => $query->whereHas('ancestors', fn (Builder $query2) => $query2->whereIn('part_status', [PartStatus::Certified, PartStatus::AwaitingAdminReview])))
+                ->query(fn (Builder $query) => $query->hasAncestorWithStatus([PartStatus::Certified, PartStatus::AwaitingAdminReview]))
                 ->visible(fn () => Auth::check()),
             SelectFilter::make('category')
                 ->options(PartCategory::class)
@@ -215,8 +221,6 @@ class PartListTable extends BasicTable
                     TextConstraint::make('history_comment')
                         ->relationship(name: 'history', titleAttribute: 'comment'),
                     TextConstraint::make('cmdline'),
-                    TextConstraint::make('body')
-                        ->relationship(name: 'body', titleAttribute: 'body'),
                     BooleanConstraint::make('is_pattern'),
                     BooleanConstraint::make('is_composite'),
                     BooleanConstraint::make('is_dual_mould'),
@@ -227,9 +231,9 @@ class PartListTable extends BasicTable
                             Operator::make('is_fix')
                                 ->label(fn (bool $isInverse): string => $isInverse ? 'Not a part fix' : 'Is a part fix')
                                 ->summary('Is Fix')
-                                ->query(fn (Builder $query, bool $isInverse) => $query->{$isInverse ? 'whereDoesntHave' : 'whereHas'}(
-                                    'official_part'
-                                )),
+                                ->query(fn (Builder $query, bool $isInverse) => $isInverse
+                                    ? $query->unofficial()->whereDoesntHave('official_part')
+                                    : $query->whereHas('official_part')),
                         ]),
                     RelationshipConstraint::make('base_part')
                         ->selectable(
