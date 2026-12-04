@@ -190,7 +190,7 @@ it('renames the files and gives each model file the standard header and author, 
             's\\33956s01.dat' => '6712 - s\\33956s01.dat',
         ])
         ->assertSet('embedded', [])
-        ->assertSet('warnings', []);
+        ->assertSet('warnings', ['Embedded parts not in the LDraw library or on the Parts Tracker, check they still work with the current library: 33956.dat, s\\33956s01.dat']);
 
     expect(downloadedLines($component))->toBe([
         '0 FILE 6712 - main.ldr',
@@ -588,7 +588,7 @@ it('replaces embedded parts that are now official when asked', function () {
         ->fillForm(['remove_official' => true])
         ->call('make')
         ->assertSet('removed', ['6712 - 3001.dat' => '3001.dat', '3001p01.png' => '3001p01.png'])
-        ->assertSet('warnings', []);
+        ->assertSet('warnings', ['Embedded parts not in the LDraw library or on the Parts Tracker, check they still work with the current library: custom.dat']);
 
     expect(array_slice(downloadedLines($replaced), 9))->toBe([
         '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',

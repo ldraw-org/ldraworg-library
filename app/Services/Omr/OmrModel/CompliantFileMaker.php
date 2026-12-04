@@ -117,14 +117,15 @@ class CompliantFileMaker
 
         $removed = [];
         $updated = [];
-        if (($details['remove_official'] ?? false) || ($details['update_unofficial'] ?? false)) {
-            $status = $this->embeddedPartStatus($files);
-            if ($details['remove_official'] ?? false) {
-                [$files, $removed] = $this->removeOfficialParts($files, $status['official']);
-            }
-            if ($details['update_unofficial'] ?? false) {
-                [$files, $updated] = $this->updateChangedParts($files, $status['changed']);
-            }
+        $status = $this->embeddedPartStatus($files);
+        if ($status['missing'] !== []) {
+            $warnings[] = 'Embedded parts not in the LDraw library or on the Parts Tracker, check they still work with the current library: ' . implode(', ', $status['missing']);
+        }
+        if ($details['remove_official'] ?? false) {
+            [$files, $removed] = $this->removeOfficialParts($files, $status['official']);
+        }
+        if ($details['update_unofficial'] ?? false) {
+            [$files, $updated] = $this->updateChangedParts($files, $status['changed']);
         }
 
         [$files, $moved] = $this->replaceMovedParts($files);
@@ -708,14 +709,15 @@ class CompliantFileMaker
 
     /**
      * The embedded parts and data files the library now has as official parts, with the official
-     * name, and those still unofficial whose Parts Tracker version differs, with that version.
+     * name, those still unofficial whose Parts Tracker version differs, with that version, and those
+     * neither has.
      *
      * @param list<ModelFile> $files
-     * @return array{official: array<string, string>, changed: array<string, Part>} Keyed by the embedded name
+     * @return array{official: array<string, string>, changed: array<string, Part>, missing: list<string>} Keyed by, or listing, the embedded name
      */
     protected function embeddedPartStatus(array $files): array
     {
-        $status = ['official' => [], 'changed' => []];
+        $status = ['official' => [], 'changed' => [], 'missing' => []];
         $embedded = collect($files)->whereIn('kind', ['part', 'data']);
         if ($embedded->isEmpty()) {
             return $status;
@@ -736,7 +738,9 @@ class CompliantFileMaker
 
         foreach ($embedded as $file) {
             $found = $parts->get($this->key($this->libraryName($file['name'])), new Collection());
-            if ($found->contains(fn (Part $part): bool => $part->isOfficial())) {
+            if ($found->isEmpty()) {
+                $status['missing'][] = $file['name'];
+            } elseif ($found->contains(fn (Part $part): bool => $part->isOfficial())) {
                 $status['official'][$file['name']] = $this->libraryName($file['name']);
             } elseif (($part = $found->first()) && $this->contentOf($file, $libraryNames) !== $this->contentOf($this->trackerFile($part, $file['name']), [])) {
                 $status['changed'][$file['name']] = $part;
