@@ -12,6 +12,8 @@ use Illuminate\Contracts\Filesystem\FileNotFoundException;
 
 /**
  * Adds sets from the Rebrickable CSV downloads, using the API only for a set the downloads don't have.
+ * Pass $useApi false where the API must not be called, such as pages anyone can use; a set the
+ * downloads don't have is then not found, and one they have no inventory for is added without parts.
  */
 class Writer
 {
@@ -24,12 +26,12 @@ class Writer
     ) {
     }
 
-    public function findFromSetNumber(string $setNumber, bool $createIfMissing = false): ?Set
+    public function findFromSetNumber(string $setNumber, bool $createIfMissing = false, bool $useApi = true): ?Set
     {
         $set = Set::firstWhere('number', $setNumber);
         if ($set === null && $createIfMissing === true) {
-            $setData = $this->setData($setNumber);
-            $set = is_null($setData) ? null : $this->updateOrCreateSetFromArray($setData);
+            $setData = $this->setData($setNumber, $useApi);
+            $set = is_null($setData) ? null : $this->updateOrCreateSetFromArray($setData, $useApi);
         }
 
         return $set;
@@ -40,7 +42,7 @@ class Writer
      *
      * @return ?array{set_num: string, name: string, year: int, theme_id: int, set_url: string}
      */
-    public function setData(string $setNumber): ?array
+    public function setData(string $setNumber, bool $useApi = true): ?array
     {
         try {
             $row = $this->rebrickableCsv->rows(RebrickableCsvFile::Sets)
@@ -59,14 +61,18 @@ class Writer
             ];
         }
 
+        if (! $useApi) {
+            return null;
+        }
+
         $apiSet = $this->rebrickable->getSet($setNumber);
 
         return $apiSet->isEmpty() ? null : $apiSet->only(['set_num', 'name', 'year', 'theme_id', 'set_url'])->all();
     }
 
-    public function updateOrCreateSetFromArray(array $setData): ?Set
+    public function updateOrCreateSetFromArray(array $setData, bool $useApi = true): ?Set
     {
-        if (! $this->syncThemes->ensureExists($setData['theme_id'])) {
+        if (! $this->syncThemes->ensureExists($setData['theme_id'], $useApi)) {
             return null;
         }
 
@@ -81,7 +87,7 @@ class Writer
         );
         // Synced sets are kept current by ImportSetInventories, so only a never synced one needs syncing here
         if ($set->refreshed_at === null) {
-            $this->syncParts($set);
+            $this->syncParts($set, $useApi);
         }
 
         return $set;
@@ -92,7 +98,7 @@ class Writer
      *
      * @return bool false when the parts could not be fetched, leaving the existing parts untouched
      */
-    public function syncParts(Set $set): bool
+    public function syncParts(Set $set, bool $useApi = true): bool
     {
         try {
             if ($this->importSetInventories->importSet($set)) {
@@ -100,6 +106,10 @@ class Writer
             }
         } catch (FileNotFoundException) {
             // Without the downloads the API is the only source
+        }
+
+        if (! $useApi) {
+            return false;
         }
 
         try {

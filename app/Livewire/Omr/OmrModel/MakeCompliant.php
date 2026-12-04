@@ -9,6 +9,8 @@ use App\Models\Omr\Set;
 use App\Models\User;
 use App\Services\LDraw\LDrawFile;
 use App\Services\Omr\OmrModel\CompliantFileMaker;
+use Filament\Actions\Concerns\InteractsWithActions;
+use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -32,8 +34,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  *
  * @property Schema $form
  */
-class MakeCompliant extends Component implements HasSchemas
+class MakeCompliant extends Component implements HasActions, HasSchemas
 {
+    use InteractsWithActions;
     use InteractsWithSchemas;
 
     /** @var array<string, mixed>|null */
@@ -60,6 +63,10 @@ class MakeCompliant extends Component implements HasSchemas
     /** @var array<string, string> */
     #[Locked]
     public array $renamed = [];
+
+    /** @var array<string, string> */
+    #[Locked]
+    public array $moved = [];
 
     /** @var list<string> */
     #[Locked]
@@ -88,8 +95,8 @@ class MakeCompliant extends Component implements HasSchemas
                     ->previewable(false)
                     ->live()
                     ->afterStateUpdated(fn (mixed $state) => $this->checkFile($state)),
-                SetSelect::make()
-                    ->helperText('The set could not be found from the file name')
+                SetSelect::make(useApi: false)
+                    ->helperText('The set could not be found from the file name. Use + to add a set that is not listed.')
                     ->required()
                     ->visible(fn (): bool => $this->fileChecked && is_null($this->fileSetId)),
                 Grid::make(['default' => 1, 'md' => 2])
@@ -143,6 +150,7 @@ class MakeCompliant extends Component implements HasSchemas
         ]);
         $this->madeFilename = $result['filename'];
         $this->renamed = $result['renamed'];
+        $this->moved = $result['moved'];
         $this->embedded = $result['embedded'];
         $this->warnings = $result['warnings'];
 
@@ -191,6 +199,7 @@ class MakeCompliant extends Component implements HasSchemas
         $this->fileTheme = null;
         $this->madeFilename = null;
         $this->renamed = [];
+        $this->moved = [];
         $this->embedded = [];
         $this->warnings = [];
 

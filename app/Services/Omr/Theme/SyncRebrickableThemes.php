@@ -52,9 +52,9 @@ class SyncRebrickableThemes
 
     /**
      * Syncs from the CSV downloads when the theme is missing, then falls back to the API for a
-     * theme (and any missing ancestors) newer than the downloads.
+     * theme (and any missing ancestors) newer than the downloads unless told not to use it.
      */
-    public function ensureExists(int $themeId): bool
+    public function ensureExists(int $themeId, bool $useApi = true): bool
     {
         if (Theme::whereKey($themeId)->exists()) {
             return true;
@@ -66,7 +66,7 @@ class SyncRebrickableThemes
             // Without the downloads the API is the only source
         }
 
-        $id = $themeId;
+        $id = $useApi ? $themeId : null;
         while (!is_null($id) && Theme::whereKey($id)->doesntExist()) {
             $theme = $this->rebrickable->getTheme($id);
             if ($theme->isEmpty()) {

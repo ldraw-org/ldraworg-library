@@ -10,20 +10,15 @@ use App\Models\Omr\Set;
 use App\Models\User;
 use App\Services\LDraw\LDrawModelMaker;
 use App\Services\Omr\OmrModel\Creator;
-use App\Services\Omr\Set\Writer as SetWriter;
-use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Concerns\RestrictsFileUploadsToSchemaComponents;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -53,35 +48,10 @@ class Add extends Component implements HasActions, HasSchemas
                     ->required(),
                 SetSelect::make()
                     ->required()
-                    ->live()
-                    ->createOptionForm([
-                        TextInput::make('number')
-                            ->required()
-                            ->rules([
-                                fn (): Closure => function (string $attribute, $value, Closure $fail) {
-                                    $value = $this->withSetVersion($value);
-                                    if (Set::where('number', $value)->exists()) {
-                                        $fail('Set already exists');
-                                        return;
-                                    }
-                                    if (is_null(app(SetWriter::class)->setData($value))) {
-                                        $fail('Set number not found at Rebrickable');
-                                    }
-                                },
-                            ]),
-                    ])
-                    ->createOptionUsing(
-                        fn (array $data): int => app(SetWriter::class)->findFromSetNumber($this->withSetVersion($data['number']), createIfMissing: true)?->id
-                            ?? throw ValidationException::withMessages(['number' => 'Unable to add the set from Rebrickable'])
-                    ),
+                    ->live(),
                 ...$this->modelDetailFields(),
             ])
             ->statePath('data');
-    }
-
-    protected function withSetVersion(string $number): string
-    {
-        return Str::endsWith($number, ['-1', '-2']) ? $number : "{$number}-1";
     }
 
     public function preview(LDrawModelMaker $maker): void

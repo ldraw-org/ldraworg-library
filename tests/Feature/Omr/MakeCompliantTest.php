@@ -1,13 +1,16 @@
 <?php
 
 use App\Enums\License;
+use App\Enums\PartCategory;
 use App\Livewire\Omr\OmrModel\MakeCompliant;
 use App\Models\Omr\Set;
 use App\Models\Omr\Theme;
 use App\Models\Part\Part;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -140,7 +143,7 @@ it('asks for the license, limited to CC BY 4.0 and CC0, when the file has anothe
     'mixed' => [[License::CC_BY_4->ldrawString(), License::CC0->ldrawString()]],
 ]);
 
-it('renames the files and gives every model file the standard header and author', function () {
+it('renames the model files and gives each the standard header and author, leaving parts the MPD has as they are', function () {
     $component = Livewire::test(MakeCompliant::class)
         ->fillForm(['modelfile' => compliantUpload('6712.mpd', [
             '0 FILE main.ldr',
@@ -168,13 +171,14 @@ it('renames the files and gives every model file the standard header and author'
             '0 Name: 33956.dat',
             '0 Author: Willy Tschager [Holly-Wood]',
             '0 !LDRAW_ORG Unofficial_Part',
-            '3 16 0 0 0 1 0 0 0 1 0',
+            '1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\33956s01.dat',
         ])])
         ->fillForm(['sub_model_name' => 'Showdown'])
         ->call('make')
         ->assertHasNoFormErrors()
         ->assertFileDownloaded('6712 - Sheriff\'s Showdown - Showdown.mpd')
-        ->assertSet('renamed', ['main.ldr' => '6712 - main.ldr', 'Horse.ldr' => '6712 - Horse.ldr', '33956.dat' => '6712 - 33956.dat'])
+        ->assertSet('renamed', ['main.ldr' => '6712 - main.ldr', 'Horse.ldr' => '6712 - Horse.ldr'])
+        ->assertSet('embedded', [])
         ->assertSet('warnings', []);
 
     expect(downloadedLines($component))->toBe([
@@ -192,7 +196,7 @@ it('renames the files and gives every model file the standard header and author'
         '',
         '1 0 0 0 0 1 0 0 0 1 0 0 0 1 6712 - Horse.ldr',
         '1 0 0 0 0 1 0 0 0 1 0 0 0 1 6712 - Horse.ldr',
-        '1 0 0 0 0 1 0 0 0 1 0 0 0 1 6712 - 33956.dat',
+        '1 0 0 0 0 1 0 0 0 1 0 0 0 1 33956.dat',
         '0 STEP',
         '',
         '0 FILE 6712 - Horse.ldr',
@@ -207,12 +211,12 @@ it('renames the files and gives every model file the standard header and author'
         '0 // the saddle comes next',
         '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
         '',
-        '0 FILE 6712 - 33956.dat',
+        '0 FILE 33956.dat',
         '0 Saddle',
         '0 Name: 33956.dat',
         '0 Author: Willy Tschager [Holly-Wood]',
         '0 !LDRAW_ORG Unofficial_Part',
-        '3 16 0 0 0 1 0 0 0 1 0',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\33956s01.dat',
     ]);
 });
 
@@ -243,7 +247,17 @@ it('includes unofficial parts and their unofficial subfiles under set-prefixed n
     ]);
     $part = Part::factory()->unofficial()->withBody('1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\33956s01.dat')->create([
         'filename' => 'parts/33956.dat',
-        'header' => "0 Part\n0 Name: 33956.dat",
+        'header' => implode("\n", [
+            '0 Part',
+            '0 Name: 33956.dat',
+            '0 Author: Willy Tschager [Holly-Wood]',
+            '0 !LDRAW_ORG Unofficial_Part',
+            License::CC_BY_4->ldrawString(),
+            '',
+            '0 BFC CERTIFY CCW',
+            '',
+            '0 !HISTORY 2020-01-01 [Holly-Wood] Original',
+        ]),
     ]);
     $part->subparts()->attach($subfile->id);
 
@@ -263,6 +277,13 @@ it('includes unofficial parts and their unofficial subfiles under set-prefixed n
         '0 FILE 6712 - 33956.dat',
         '0 Part',
         '0 Name: 33956.dat',
+        '0 Author: Willy Tschager [Holly-Wood]',
+        '0 !LDRAW_ORG Unofficial_Part',
+        '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
+        '',
+        '0 BFC CERTIFY CCW',
+        '',
+        '0 !HISTORY 2020-01-01 [Holly-Wood] Original',
         '',
         '1 16 0 0 0 1 0 0 0 1 0 0 0 1 6712 - s\\33956s01.dat',
         '',
@@ -336,4 +357,110 @@ it('refuses files that are not LDraw text files', function () {
         ->fillForm(['modelfile' => UploadedFile::fake()->createWithContent('texture.png', uncompressedTexmapPng())])
         ->assertHasErrors(['data.modelfile'])
         ->assertFormFieldHidden('set_id');
+});
+
+/**
+ * Rebrickable downloads with set 10000-1 in a theme the OMR does not have yet.
+ */
+function compliantSetCsv(): void
+{
+    fakeRebrickableCsv([
+        'sets' => ['set_num,name,year,theme_id,num_parts,img_url', '10000-1,CSV Set,1990,3,0,'],
+        'themes' => ['id,name,parent_id', '1,Western,', '2,Space,', '3,Pirates,'],
+        'inventories' => ['id,version,set_num'],
+        'inventory_minifigs' => ['inventory_id,fig_num,quantity'],
+        'inventory_sets' => ['inventory_id,set_num,quantity'],
+        'inventory_parts' => ['inventory_id,part_num,color_id,quantity,is_spare,img_url'],
+    ]);
+}
+
+it('adds the set the file name gives from the Rebrickable downloads', function () {
+    Http::preventStrayRequests();
+    compliantSetCsv();
+
+    Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => compliantUpload('10000 - CSV Set.ldr', ['1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat'])])
+        ->assertFormFieldHidden('set_id')
+        ->call('make')
+        ->assertFileDownloaded('10000 - CSV Set.mpd');
+
+    expect(Set::firstWhere('number', '10000-1'))
+        ->name->toBe('CSV Set')
+        ->theme->name->toBe('Pirates');
+});
+
+it('asks for the set without the API when the downloads do not have the one the file name gives', function () {
+    Http::preventStrayRequests();
+    compliantSetCsv();
+
+    Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => compliantUpload('20000 - Unknown.ldr', ['1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat'])])
+        ->assertFormFieldVisible('set_id');
+
+    expect(Set::where('number', '20000-1')->exists())->toBeFalse();
+});
+
+it('adds a set from the Rebrickable downloads in the set field, without the API', function () {
+    Http::preventStrayRequests();
+    compliantSetCsv();
+
+    $upload = compliantUpload('model.ldr', ['1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat']);
+
+    Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => $upload])
+        ->callAction(TestAction::make('createOption')->schemaComponent('set_id'), data: ['number' => '20000'])
+        ->assertHasActionErrors(['number']);
+
+    Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => $upload])
+        ->callAction(TestAction::make('createOption')->schemaComponent('set_id'), data: ['number' => '10000'])
+        ->assertHasNoActionErrors()
+        ->assertSchemaStateSet(['set_id' => Set::firstWhere('number', '10000-1')?->id]);
+});
+
+it('points references to moved parts at the parts they moved to, placed as the moved part places them', function () {
+    $movedPart = fn (string $name, string $line) => Part::factory()->official()->withBody($line)->create([
+        'filename' => "parts/{$name}",
+        'category' => PartCategory::Moved,
+    ]);
+    $movedPart('100.dat', '1 16 0 0 0 1 0 0 0 1 0 0 0 1 3665.dat');
+    $movedPart('109.dat', '1 16 0 30 0 1 0 0 0 1 0 0 0 1 2910.dat');
+    $movedPart('2301.dat', '1 16 0 0 0 0 0 -1 0 1 0 1 0 0 2301b.dat');
+    $movedPart('old.dat', '1 16 0 0 0 1 0 0 0 1 0 0 0 1 2301.dat');
+    $movedPart('red.dat', '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat');
+    Part::factory()->official()->create(['filename' => 'parts/3665.dat']);
+    Part::factory()->official()->create(['filename' => 'parts/2910.dat']);
+    Part::factory()->official()->create(['filename' => 'parts/2301b.dat']);
+
+    $component = Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => compliantUpload('6712.ldr', [
+            '1 2 10 20 30 1 0 0 0 1 0 0 0 1 100.dat',
+            '1 2 10 20 30 1 0 0 0 0 -1 0 1 0 109.dat',
+            '1 2 10 20 30 1 0 0 0 1 0 0 0 1 OLD.DAT',
+            '1 2 10 20 30 1 0 0 0 1 0 0 0 1 red.dat',
+        ])])
+        ->call('make')
+        ->assertSet('moved', ['100.dat' => '3665.dat', '109.dat' => '2910.dat', 'OLD.DAT' => '2301b.dat', 'red.dat' => '3001.dat'])
+        ->assertSet('warnings', []);
+
+    expect(array_slice(downloadedLines($component), 9))->toBe([
+        '1 2 10 20 30 1 0 0 0 1 0 0 0 1 3665.dat',
+        '1 2 10 20 60 1 0 0 0 0 -1 0 1 0 2910.dat',
+        '1 2 10 20 30 0 0 -1 0 1 0 1 0 0 2301b.dat',
+        '1 4 10 20 30 1 0 0 0 1 0 0 0 1 3001.dat',
+    ]);
+});
+
+it('includes the unofficial part a moved part moved to', function () {
+    Part::factory()->official()->withBody('1 16 0 0 0 1 0 0 0 1 0 0 0 1 33956.dat')->create([
+        'filename' => 'parts/100.dat',
+        'category' => PartCategory::Moved,
+    ]);
+    Part::factory()->unofficial()->create(['filename' => 'parts/33956.dat', 'header' => '0 Part']);
+
+    Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => compliantUpload('6712.ldr', ['1 4 0 0 0 1 0 0 0 1 0 0 0 1 100.dat'])])
+        ->call('make')
+        ->assertSet('moved', ['100.dat' => '33956.dat'])
+        ->assertSet('embedded', ['33956.dat']);
 });

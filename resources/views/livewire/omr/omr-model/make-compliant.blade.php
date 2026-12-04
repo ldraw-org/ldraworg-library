@@ -12,8 +12,9 @@
                 OMR specification.
             @endif
             The MPD and its files are named after the set, each model file gets the standard header with the
-            model's author and license, and unofficial parts are included under the set's name. Keywords and
-            history are kept. You are asked for the set, author or license only when the file does not give them.
+            model's author and license, moved parts are replaced by the parts they moved to, and unofficial
+            parts from the Parts Tracker are included under the set's name. Keywords and history are kept, and
+            parts the file already includes are left as they are. You are asked for the set, author or license only when the file does not give them.
             Nothing is saved.
         </p>
         <form wire:submit="make" class="flex flex-col space-y-2">
@@ -60,6 +61,16 @@
                         </ul>
                     </div>
                 @endif
+                @if($moved !== [])
+                    <div>
+                        <div class="font-bold">Moved parts replaced</div>
+                        <ul class="list-disc list-inside">
+                            @foreach($moved as $old => $new)
+                                <li wire:key="made-moved-{{ $loop->iteration }}">{{ $old }} &rarr; {{ $new }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
                 @if($renamed !== [])
                     <div>
                         <div class="font-bold">Renamed files</div>
@@ -73,4 +84,5 @@
             </div>
         @endif
     </div>
+    <x-filament-actions::modals />
 </div>

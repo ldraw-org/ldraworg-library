@@ -5,7 +5,9 @@ namespace App\Services\Omr\OmrModel;
 use App\Enums\License;
 use App\Models\Omr\Set;
 use App\Models\Part\Part;
+use App\Enums\PartCategory;
 use App\Models\User;
+use App\Services\Omr\Set\Writer as SetWriter;
 use App\Services\Parser\ImprovedParser;
 use App\Services\Parser\ParsedPartCollection;
 use Illuminate\Support\Collection;
@@ -13,10 +15,15 @@ use Illuminate\Support\Str;
 
 /**
  * Rewrites an LDraw model as an MPD that follows the Official Model Repository specification:
- * the MPD and its files are named after the set, every model file gets the standard OMR header,
- * and unofficial parts are embedded under set-prefixed names.
+ * the MPD and its model files are named after the set, every model file gets the standard OMR header,
+ * references to moved parts point to where they moved, and unofficial parts are embedded under
+ * set-prefixed names with their header unchanged. Parts and data files the MPD already has are kept
+ * as they are.
  *
- * @phpstan-type ModelFile array{name: string, lines: list<string>, kind: 'model'|'part'|'data'}
+ * Kinds: model files, parts and data files the upload has, and library parts this adds.
+ *
+ * @phpstan-type ModelFile array{name: string, lines: list<string>, kind: 'model'|'part'|'data'|'library'}
+ * @phpstan-type Placement array{file: string, colour: string, position: list<float>, matrix: list<float>}
  * @phpstan-type Details array{set: Set, sub_model_name?: ?string, theme?: ?string, author: string, license: License, embed_unofficial?: bool}
  */
 class CompliantFileMaker
@@ -38,16 +45,33 @@ class CompliantFileMaker
     protected const COMMANDS = ['STEP', 'ROTSTEP', 'BFC', 'CLEAR', 'PAUSE', 'PRINT', 'WRITE', 'SAVE', 'GHOST', 'MLCAD', 'LPUB', 'BUFEXCHG', 'NOFILE', 'FILE'];
 
     /**
+     * Type 1 lines: indent, colour, the twelve placement numbers and the file.
+     */
+    protected const TYPE_1 = '~^(\h*)1\h+(\S+)((?:\h+\S+){12})\h+(.+?)$~';
+
+    /**
+     * Decimal places of the numbers in a line placing the part a moved part moved to.
+     */
+    protected const DECIMAL_PLACES = 6;
+
+    public function __construct(
+        protected UploadChecker $checker,
+        protected SetWriter $setWriter,
+    ) {
+    }
+
+    /**
      * What the file says about itself: the set its name gives, the library user its main model's
      * author is, the license its model files share if that is one an OMR model may have, and its theme.
      * The main model's author is also given as written, for when it is not a library user.
+     * A set not in the OMR yet is added from the Rebrickable downloads, never the API.
      *
      * @return array{set: ?Set, user: ?User, author_name: ?string, author_username: ?string, license: ?License, theme: ?string}
      */
     public function detailsFromFile(string $contents, string $filename): array
     {
         $files = $this->splitFiles($contents, $filename);
-        $checker = app(UploadChecker::class);
+        $checker = $this->checker;
         $setNumber = $checker->setNumber($filename) ?? $checker->setNumber($files[0]['name'] ?? '');
         $main = new ParsedPartCollection(implode("\n", $files[0]['lines'] ?? []));
         $author = $main->author();
@@ -60,7 +84,7 @@ class CompliantFileMaker
         $license = $licenses->count() === 1 && in_array($licenses->first(), self::LICENSES, true) ? $licenses->first() : null;
 
         return [
-            'set' => is_null($setNumber) ? null : Set::firstWhere('number', $setNumber),
+            'set' => is_null($setNumber) ? null : $this->setWriter->findFromSetNumber($setNumber, createIfMissing: true, useApi: false),
             'user' => $main->authorUser(),
             'author_name' => $author['realname'] ?? null,
             'author_username' => $author['username'] ?? null,
@@ -71,7 +95,7 @@ class CompliantFileMaker
 
     /**
      * @param Details $details
-     * @return array{filename: string, contents: string, renamed: array<string, string>, embedded: list<string>, warnings: list<string>}
+     * @return array{filename: string, contents: string, renamed: array<string, string>, moved: array<string, string>, embedded: list<string>, warnings: list<string>}
      */
     public function make(string $contents, string $filename, array $details): array
     {
@@ -80,6 +104,7 @@ class CompliantFileMaker
         $files = $this->splitFiles($contents, $filename);
         $warnings = [];
 
+        [$files, $moved] = $this->replaceMovedParts($files);
         [$embedded, $libraryWarnings] = $this->libraryParts($files, $details['embed_unofficial'] ?? true);
         $warnings = [...$warnings, ...$libraryWarnings];
         $files = [...$files, ...$embedded];
@@ -93,6 +118,11 @@ class CompliantFileMaker
 
         $output = [];
         foreach ($files as $file) {
+            if (in_array($file['kind'], ['part', 'data'], true)) {
+                $output[] = implode("\n", $file['lines']);
+                continue;
+            }
+
             $lines = $this->renameReferences($file['lines'], $names);
             if ($file['kind'] === 'model') {
                 $mirrored = $this->mirroredPartCount($lines, $submodels);
@@ -100,7 +130,7 @@ class CompliantFileMaker
                     $warnings[] = "{$names[$this->key($file['name'])]} has {$mirrored} mirrored " . Str::plural('part', $mirrored) . ', mirroring is strongly discouraged';
                 }
                 $lines = $this->modelFile($lines, $names[$this->key($file['name'])], $setNumber, $details);
-            } elseif ($file['kind'] === 'part') {
+            } else {
                 $lines[0] = '0 FILE ' . $names[$this->key($file['name'])];
             }
             $output[] = implode("\n", $lines);
@@ -118,6 +148,7 @@ class CompliantFileMaker
             'filename' => $this->mpdFilename($setNumber, $details['set']->name, $details['sub_model_name'] ?? null),
             'contents' => ImprovedParser::dosLineEndings(implode("\n\n", $output) . "\n"),
             'renamed' => $renamed,
+            'moved' => $moved,
             'embedded' => array_map(fn (array $file): string => $file['name'], $embedded),
             'warnings' => $warnings,
         ];
@@ -190,8 +221,9 @@ class CompliantFileMaker
     }
 
     /**
-     * Unofficial parts referenced but not in the file, with their unofficial subfiles, and warnings
-     * for the parts that are not embedded.
+     * Unofficial parts the model files reference that the MPD does not have, with their unofficial
+     * subfiles, and warnings for the parts that are not embedded. Parts the MPD already has are
+     * left to their author, so their references are not followed.
      *
      * @param list<ModelFile> $files
      * @return array{0: list<ModelFile>, 1: list<string>}
@@ -199,12 +231,7 @@ class CompliantFileMaker
     protected function libraryParts(array $files, bool $embed): array
     {
         $inFile = collect($files)->map(fn (array $file): string => $this->key($file['name']));
-        $referenced = collect($files)
-            ->flatMap(fn (array $file): array => $this->references($file['lines']))
-            ->map(fn (string $name): string => $this->key($name))
-            ->unique()
-            ->diff($inFile)
-            ->values();
+        $referenced = $this->modelReferences($files)->diff($inFile)->values();
 
         if ($referenced->isEmpty()) {
             return [[], []];
@@ -258,7 +285,7 @@ class CompliantFileMaker
                 : [
                     'name' => $part->meta_name,
                     'lines' => ["0 FILE {$part->meta_name}", ...explode("\n", rtrim(ImprovedParser::unixLineEndings($part->get(false))))],
-                    'kind' => 'part',
+                    'kind' => 'library',
                 ])
             ->values()
             ->all();
@@ -267,7 +294,8 @@ class CompliantFileMaker
     }
 
     /**
-     * New names keyed by the old name's key. Data files keep their names.
+     * New names of the model and library files, keyed by the old name's key. Parts and data files
+     * keep their names.
      *
      * @param list<ModelFile> $files
      * @return array<string, string>
@@ -275,16 +303,17 @@ class CompliantFileMaker
     protected function newNames(array $files, string $setNumber): array
     {
         $names = [];
-        $used = [];
+        $used = collect($files)
+            ->whereIn('kind', ['part', 'data'])
+            ->map(fn (array $file): string => $this->key($file['name']))
+            ->all();
         foreach ($files as $file) {
-            if ($file['kind'] === 'data') {
+            if (in_array($file['kind'], ['part', 'data'], true)) {
                 continue;
             }
 
-            if ($file['kind'] === 'part') {
-                $new = Str::startsWith($this->key($file['name']), Str::lower("{$setNumber} - "))
-                    ? $file['name']
-                    : "{$setNumber} - {$file['name']}";
+            if ($file['kind'] === 'library') {
+                $new = "{$setNumber} - {$file['name']}";
             } else {
                 $individual = $this->individualName($file['name'], $setNumber);
                 $new = "{$setNumber} - {$individual}.ldr";
@@ -441,13 +470,166 @@ class CompliantFileMaker
      * @param list<string> $lines
      * @return list<string>
      */
-    protected function references(array $lines): array
+    /**
+     * Keys of the files the model files reference.
+     *
+     * @param list<ModelFile> $files
+     * @return Collection<int, string>
+     */
+    protected function modelReferences(array $files): Collection
     {
-        return collect($lines)
-            ->map(fn (string $line): ?string => preg_match('~^\h*1(?:\h+\S+){13}\h+(.+?)$~', $line, $match) ? $match[1] : null)
+        return collect($files)
+            ->where('kind', 'model')
+            ->flatMap(fn (array $file): array => $file['lines'])
+            ->map(fn (string $line): ?string => preg_match(self::TYPE_1, $line, $match) ? $this->key($match[4]) : null)
             ->filter()
-            ->values()
-            ->all();
+            ->unique()
+            ->values();
+    }
+
+    /**
+     * Points the model files' references to moved parts at the parts they moved to, placed as the
+     * moved part places them. A line only changes its file name when the move does not reposition
+     * or recolour the part.
+     *
+     * @param list<ModelFile> $files
+     * @return array{0: list<ModelFile>, 1: array<string, string>} The files and the moved parts' new names
+     */
+    protected function replaceMovedParts(array $files): array
+    {
+        $inFile = collect($files)->map(fn (array $file): string => $this->key($file['name']));
+        $targets = $this->movedTargets($this->modelReferences($files)->diff($inFile)->values()->all());
+        if ($targets === []) {
+            return [$files, []];
+        }
+
+        $moved = [];
+        foreach ($files as &$file) {
+            if ($file['kind'] !== 'model') {
+                continue;
+            }
+            foreach ($file['lines'] as &$line) {
+                if (! preg_match(self::TYPE_1, $line, $match) || ! isset($targets[$this->key($match[4])])) {
+                    continue;
+                }
+
+                $target = $targets[$this->key($match[4])];
+                $moved[$match[4]] = $target['file'];
+                if ($this->isIdentity($target)) {
+                    $line = substr($line, 0, -strlen($match[4])) . $target['file'];
+                    continue;
+                }
+
+                $numbers = array_map('floatval', preg_split('~\h+~', trim($match[3])));
+                $placed = $this->compose(
+                    ['file' => $match[4], 'colour' => $match[2], 'position' => array_slice($numbers, 0, 3), 'matrix' => array_slice($numbers, 3, 9)],
+                    $target,
+                );
+                $line = $match[1] . implode(' ', [
+                    '1',
+                    $placed['colour'],
+                    ...array_map(fn (float $number): string => $this->number($number), [...$placed['position'], ...$placed['matrix']]),
+                    $placed['file'],
+                ]);
+            }
+            unset($line);
+        }
+        unset($file);
+
+        return [$files, $moved];
+    }
+
+    /**
+     * Where each moved part moved to, following moves of moved parts, as the placement of the final
+     * part relative to the moved one. The official part is used when the tracker also has one.
+     *
+     * @param list<string> $names Keys of referenced files
+     * @return array<string, Placement>
+     */
+    protected function movedTargets(array $names): array
+    {
+        $steps = [];
+        for ($pending = $names, $depth = 0; $pending !== [] && $depth < 10; $depth++) {
+            $parts = Part::with('body')
+                ->whereIn('filename', collect($pending)->flatMap(fn (string $name): array => ["parts/{$name}", "p/{$name}"]))
+                ->get()
+                ->sortBy(fn (Part $part): int => $part->isOfficial() ? 0 : 1)
+                ->unique(fn (Part $part): string => $this->key($part->meta_name))
+                ->filter(fn (Part $part): bool => $part->category === PartCategory::Moved);
+
+            $pending = [];
+            foreach ($parts as $part) {
+                foreach (explode("\n", ImprovedParser::unixLineEndings($part->body->body ?? '')) as $line) {
+                    if (preg_match(self::TYPE_1, trim($line), $match)) {
+                        $numbers = array_map('floatval', preg_split('~\h+~', trim($match[3])));
+                        $steps[$this->key($part->meta_name)] = ['file' => $match[4], 'colour' => $match[2], 'position' => array_slice($numbers, 0, 3), 'matrix' => array_slice($numbers, 3, 9)];
+                        if (! isset($steps[$this->key($match[4])])) {
+                            $pending[] = $this->key($match[4]);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        $targets = [];
+        foreach (array_keys($steps) as $name) {
+            $target = $steps[$name];
+            $seen = [$name];
+            while (isset($steps[$this->key($target['file'])]) && ! in_array($this->key($target['file']), $seen, true)) {
+                $seen[] = $this->key($target['file']);
+                $target = $this->compose($target, $steps[$this->key($target['file'])]);
+            }
+            $targets[$name] = $target;
+        }
+
+        return $targets;
+    }
+
+    /**
+     * The child placed within the parent: its colour unless that is 16, the parent's main colour.
+     *
+     * @param Placement $parent
+     * @param Placement $child
+     * @return Placement
+     */
+    protected function compose(array $parent, array $child): array
+    {
+        [$a, $b, $c, $d, $e, $f, $g, $h, $i] = $parent['matrix'];
+        $m = $child['matrix'];
+        [$x, $y, $z] = $child['position'];
+
+        return [
+            'file' => $child['file'],
+            'colour' => $child['colour'] === '16' ? $parent['colour'] : $child['colour'],
+            'position' => [
+                $parent['position'][0] + $a * $x + $b * $y + $c * $z,
+                $parent['position'][1] + $d * $x + $e * $y + $f * $z,
+                $parent['position'][2] + $g * $x + $h * $y + $i * $z,
+            ],
+            'matrix' => [
+                $a * $m[0] + $b * $m[3] + $c * $m[6], $a * $m[1] + $b * $m[4] + $c * $m[7], $a * $m[2] + $b * $m[5] + $c * $m[8],
+                $d * $m[0] + $e * $m[3] + $f * $m[6], $d * $m[1] + $e * $m[4] + $f * $m[7], $d * $m[2] + $e * $m[5] + $f * $m[8],
+                $g * $m[0] + $h * $m[3] + $i * $m[6], $g * $m[1] + $h * $m[4] + $i * $m[7], $g * $m[2] + $h * $m[5] + $i * $m[8],
+            ],
+        ];
+    }
+
+    /**
+     * @param Placement $placement
+     */
+    protected function isIdentity(array $placement): bool
+    {
+        return $placement['colour'] === '16'
+            && $placement['position'] == [0, 0, 0]
+            && $placement['matrix'] == [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    }
+
+    protected function number(float $number): string
+    {
+        $formatted = rtrim(rtrim(number_format(round($number, self::DECIMAL_PLACES), self::DECIMAL_PLACES, '.', ''), '0'), '.');
+
+        return $formatted === '-0' ? '0' : $formatted;
     }
 
     protected function mpdFilename(string $setNumber, string $setName, ?string $subModelName): string
