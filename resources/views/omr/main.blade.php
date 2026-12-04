@@ -31,6 +31,8 @@
             <div class="text-lg font-bold bg-gray-200 p-2">How can I submit files?</div>
             <p class="p-2">
                 If you have LDraw files of official LEGO sets and you've made them OMR compliant, you can submit them at the LDraw forum.
+                The <a class="underline decoration-dotted hover:decoration-solid" href="{{ route('omr.make-compliant') }}">Make a File OMR Compliant</a> tool
+                can name and structure a file for you.
                 The OMR admin will download and add them here.
             </p>
         </div>

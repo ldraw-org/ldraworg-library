@@ -31,6 +31,7 @@ use App\Livewire\Dashboard\User\Index as UserIndex;
 use App\Livewire\JoinLdraw;
 use App\Livewire\LDrawModelViewer;
 use App\Livewire\Omr\OmrModel\Add;
+use App\Livewire\Omr\OmrModel\MakeCompliant;
 use App\Livewire\Omr\Set\Index;
 use App\Livewire\Omr\Set\Show as SetShow;
 use App\Livewire\Part\Show;
@@ -143,6 +144,7 @@ Route::prefix('omr')->name('omr.')->withHead(
     Route::get('/sets', Index::class)->name('sets.index');
     Route::get('sets/{set}', SetShow::class)->name('sets.show');
     Route::get('/set/{setnumber}', SetShow::class)->name('show.setnumber');
+    Route::get('/make-compliant', MakeCompliant::class)->name('make-compliant');
     Route::middleware(['auth'])->get('/add', Add::class)->name('add');
 });
 

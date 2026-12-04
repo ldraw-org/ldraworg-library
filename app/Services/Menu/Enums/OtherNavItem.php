@@ -14,6 +14,7 @@ enum OtherNavItem implements Navigable
 
     //Omr
     case SetList;
+    case MakeCompliant;
     case AddModel;
 
     public function label(): string
@@ -22,6 +23,7 @@ enum OtherNavItem implements Navigable
             self::UnofficialPartZip => 'Download All Unofficial Parts',
             self::DailySubmitsZip => 'Download Last 24 Hours of Submits',
             self::SetList => 'Sets List',
+            self::MakeCompliant => 'Make a File OMR Compliant',
             self::AddModel => 'Add Model',
         };
     }
@@ -32,6 +34,7 @@ enum OtherNavItem implements Navigable
             self::UnofficialPartZip => asset('library/unofficial/ldrawunf.zip'),
             self::DailySubmitsZip => route('tracker.last-day'),
             self::SetList => route('omr.sets.index'),
+            self::MakeCompliant => route('omr.make-compliant'),
             self::AddModel => route('omr.add'),
         };
     }
