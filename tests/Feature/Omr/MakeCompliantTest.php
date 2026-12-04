@@ -143,7 +143,7 @@ it('asks for the license, limited to CC BY 4.0 and CC0, when the file has anothe
     'mixed' => [[License::CC_BY_4->ldrawString(), License::CC0->ldrawString()]],
 ]);
 
-it('renames the model files and gives each the standard header and author, leaving parts the MPD has as they are', function () {
+it('renames the files and gives each model file the standard header and author, leaving the headers of parts the MPD has as they are', function () {
     $component = Livewire::test(MakeCompliant::class)
         ->fillForm(['modelfile' => compliantUpload('6712.mpd', [
             '0 FILE main.ldr',
@@ -172,12 +172,22 @@ it('renames the model files and gives each the standard header and author, leavi
             '0 Author: Willy Tschager [Holly-Wood]',
             '0 !LDRAW_ORG Unofficial_Part',
             '1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\33956s01.dat',
+            '0 FILE s\\33956s01.dat',
+            '0 ~Saddle Subpart',
+            '0 Name: s\\33956s01.dat',
+            '0 !LDRAW_ORG Unofficial_Subpart',
+            '3 16 0 0 0 1 0 0 0 1 0',
         ])])
         ->fillForm(['sub_model_name' => 'Showdown'])
         ->call('make')
         ->assertHasNoFormErrors()
         ->assertFileDownloaded('6712 - Sheriff\'s Showdown - Showdown.mpd')
-        ->assertSet('renamed', ['main.ldr' => '6712 - main.ldr', 'Horse.ldr' => '6712 - Horse.ldr'])
+        ->assertSet('renamed', [
+            'main.ldr' => '6712 - main.ldr',
+            'Horse.ldr' => '6712 - Horse.ldr',
+            '33956.dat' => '6712 - 33956.dat',
+            's\\33956s01.dat' => '6712 - s\\33956s01.dat',
+        ])
         ->assertSet('embedded', [])
         ->assertSet('warnings', []);
 
@@ -196,7 +206,7 @@ it('renames the model files and gives each the standard header and author, leavi
         '',
         '1 0 0 0 0 1 0 0 0 1 0 0 0 1 6712 - Horse.ldr',
         '1 0 0 0 0 1 0 0 0 1 0 0 0 1 6712 - Horse.ldr',
-        '1 0 0 0 0 1 0 0 0 1 0 0 0 1 33956.dat',
+        '1 0 0 0 0 1 0 0 0 1 0 0 0 1 6712 - 33956.dat',
         '0 STEP',
         '',
         '0 FILE 6712 - Horse.ldr',
@@ -211,12 +221,18 @@ it('renames the model files and gives each the standard header and author, leavi
         '0 // the saddle comes next',
         '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
         '',
-        '0 FILE 33956.dat',
+        '0 FILE 6712 - 33956.dat',
         '0 Saddle',
         '0 Name: 33956.dat',
         '0 Author: Willy Tschager [Holly-Wood]',
         '0 !LDRAW_ORG Unofficial_Part',
-        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\33956s01.dat',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 6712 - s\\33956s01.dat',
+        '',
+        '0 FILE 6712 - s\\33956s01.dat',
+        '0 ~Saddle Subpart',
+        '0 Name: s\\33956s01.dat',
+        '0 !LDRAW_ORG Unofficial_Subpart',
+        '3 16 0 0 0 1 0 0 0 1 0',
     ]);
 });
 
@@ -338,6 +354,11 @@ it('leaves a compliant file unchanged', function () {
                 '1 4 0 0 0 1 0 0 0 1 0 0 0 1 horse.ldr',
                 '0 FILE horse.ldr',
                 '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
+                '1 4 0 0 0 1 0 0 0 1 0 0 0 1 saddle.dat',
+                '0 FILE saddle.dat',
+                '0 Saddle',
+                '0 !LDRAW_ORG Unofficial_Part',
+                '3 16 0 0 0 1 0 0 0 1 0',
             ])])
             ->fillForm(['license' => License::CC_BY_4->value])
             ->call('make')

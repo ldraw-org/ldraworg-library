@@ -17,8 +17,8 @@ use Illuminate\Support\Str;
  * Rewrites an LDraw model as an MPD that follows the Official Model Repository specification:
  * the MPD and its model files are named after the set, every model file gets the standard OMR header,
  * references to moved parts point to where they moved, and unofficial parts are embedded under
- * set-prefixed names with their header unchanged. Parts and data files the MPD already has are kept
- * as they are.
+ * set-prefixed names with their header unchanged. Parts the MPD already has also get the set prefix
+ * and are otherwise kept as they are, apart from references to renamed files; data files are kept as they are.
  *
  * Kinds: model files, parts and data files the upload has, and library parts this adds.
  *
@@ -118,7 +118,7 @@ class CompliantFileMaker
 
         $output = [];
         foreach ($files as $file) {
-            if (in_array($file['kind'], ['part', 'data'], true)) {
+            if ($file['kind'] === 'data') {
                 $output[] = implode("\n", $file['lines']);
                 continue;
             }
@@ -294,8 +294,8 @@ class CompliantFileMaker
     }
 
     /**
-     * New names of the model and library files, keyed by the old name's key. Parts and data files
-     * keep their names.
+     * New names of the model files and parts, keyed by the old name's key. Parts get the set prefix
+     * unless they have it. Data files keep their names.
      *
      * @param list<ModelFile> $files
      * @return array<string, string>
@@ -303,17 +303,16 @@ class CompliantFileMaker
     protected function newNames(array $files, string $setNumber): array
     {
         $names = [];
-        $used = collect($files)
-            ->whereIn('kind', ['part', 'data'])
-            ->map(fn (array $file): string => $this->key($file['name']))
-            ->all();
+        $used = [];
         foreach ($files as $file) {
-            if (in_array($file['kind'], ['part', 'data'], true)) {
+            if ($file['kind'] === 'data') {
                 continue;
             }
 
-            if ($file['kind'] === 'library') {
-                $new = "{$setNumber} - {$file['name']}";
+            if ($file['kind'] !== 'model') {
+                $new = Str::startsWith($this->key($file['name']), Str::lower("{$setNumber} - "))
+                    ? $file['name']
+                    : "{$setNumber} - {$file['name']}";
             } else {
                 $individual = $this->individualName($file['name'], $setNumber);
                 $new = "{$setNumber} - {$individual}.ldr";
