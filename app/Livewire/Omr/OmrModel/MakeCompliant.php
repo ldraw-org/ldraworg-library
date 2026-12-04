@@ -2,15 +2,18 @@
 
 namespace App\Livewire\Omr\OmrModel;
 
+use App\Enums\License;
+use App\Filament\Forms\Components\SetSelect;
 use App\Models\Document\Document;
 use App\Models\Omr\Set;
+use App\Models\User;
 use App\Services\LDraw\LDrawFile;
 use App\Services\Omr\OmrModel\CompliantFileMaker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Utilities\Set as SchemaSet;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
@@ -25,6 +28,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Rewrites an uploaded LDraw model to follow the OMR specification and downloads it. Nothing is stored.
+ * The form asks only for the set, author and license the file does not give.
  *
  * @property Schema $form
  */
@@ -34,6 +38,21 @@ class MakeCompliant extends Component implements HasSchemas
 
     /** @var array<string, mixed>|null */
     public ?array $data = [];
+
+    #[Locked]
+    public bool $fileChecked = false;
+
+    #[Locked]
+    public ?int $fileSetId = null;
+
+    #[Locked]
+    public ?int $fileUserId = null;
+
+    #[Locked]
+    public ?License $fileLicense = null;
+
+    #[Locked]
+    public ?string $fileTheme = null;
 
     #[Locked]
     public ?string $madeFilename = null;
@@ -61,44 +80,43 @@ class MakeCompliant extends Component implements HasSchemas
             ->components([
                 FileUpload::make('modelfile')
                     ->label('Model File')
-                    ->helperText('An LDR or MPD file. The set and author are filled in from the file where possible.')
+                    ->helperText('An LDR or MPD file')
                     ->required()
                     // KB
                     ->maxSize(10240)
                     ->storeFiles(false)
                     ->previewable(false)
                     ->live()
-                    ->afterStateUpdated(fn (mixed $state, SchemaSet $set) => $this->fillFromFile($state, $set)),
+                    ->afterStateUpdated(fn (mixed $state) => $this->checkFile($state)),
+                SetSelect::make()
+                    ->helperText('The set could not be found from the file name')
+                    ->required()
+                    ->visible(fn (): bool => $this->fileChecked && is_null($this->fileSetId)),
                 Grid::make(['default' => 1, 'md' => 2])
                     ->schema([
-                        TextInput::make('set_number')
-                            ->label('Set Number')
-                            ->helperText('As printed on the box, with a qualifier such as -2 only when an older set has the same number')
-                            ->required()
-                            ->regex('~^\d+(-\d+)?$~')
-                            ->live(onBlur: true)
-                            ->afterStateUpdated(fn (?string $state, SchemaSet $set) => $this->fillFromSet($state, $set)),
-                        TextInput::make('set_name')
-                            ->label('Set Name')
-                            ->helperText('The English name printed on the box')
-                            ->required(),
-                        TextInput::make('sub_model_name')
-                            ->label('Sub Model Name')
-                            ->helperText('For alternate models, e.g. from the back of a Creator box'),
-                        TextInput::make('theme')
-                            ->helperText('The LEGO theme of the set'),
                         TextInput::make('author_name')
-                            ->label('Author Name')
-                            ->helperText("Replaces the main model's author and fills in files with none")
+                            ->label('Author Real Name')
                             ->required(),
                         TextInput::make('author_username')
                             ->label('Author Username')
-                            ->helperText('Your LDraw.org username, if you have one')
+                            ->helperText('The LDraw.org forum username')
+                            ->required()
                             ->regex('~^[A-Za-z0-9_.-]+$~'),
-                    ]),
+                    ])
+                    ->visible(fn (): bool => $this->fileChecked && is_null($this->fileUserId)),
+                Select::make('license')
+                    ->options(License::options(CompliantFileMaker::LICENSES))
+                    ->helperText('The file is not under a license OMR models may have')
+                    ->required()
+                    ->visible(fn (): bool => $this->fileChecked && is_null($this->fileLicense)),
+                TextInput::make('sub_model_name')
+                    ->label('Sub Model Name')
+                    ->helperText('For alternate models, e.g. from the back of a Creator box')
+                    ->visible(fn (): bool => $this->fileChecked),
                 Toggle::make('embed_unofficial')
                     ->label('Include unofficial parts from the Parts Tracker')
-                    ->helperText('Unofficial parts must be included in the MPD. Parts the file already includes are kept.'),
+                    ->helperText('Unofficial parts must be included in the MPD. Parts the file already includes are kept.')
+                    ->visible(fn (): bool => $this->fileChecked),
             ])
             ->statePath('data');
     }
@@ -115,7 +133,14 @@ class MakeCompliant extends Component implements HasSchemas
             return null;
         }
 
-        $result = $maker->make($file->contents, $file->filename, $data);
+        $result = $maker->make($file->contents, $file->filename, [
+            'set' => Set::findOrFail($this->fileSetId ?? $data['set_id']),
+            'sub_model_name' => $data['sub_model_name'] ?? null,
+            'theme' => $this->fileTheme,
+            'author' => $this->authorString($data),
+            'license' => $this->fileLicense ?? License::from($data['license']),
+            'embed_unofficial' => (bool) ($data['embed_unofficial'] ?? false),
+        ]);
         $this->madeFilename = $result['filename'];
         $this->renamed = $result['renamed'];
         $this->embedded = $result['embedded'];
@@ -130,8 +155,40 @@ class MakeCompliant extends Component implements HasSchemas
         );
     }
 
-    protected function fillFromFile(mixed $state, SchemaSet $set): void
+    /**
+     * The set, author and license the file gives, for the summary.
+     *
+     * @return array{set: ?string, author: ?string, license: ?string}
+     */
+    public function fromFile(): array
     {
+        return [
+            'set' => ($set = Set::find($this->fileSetId)) ? SetSelect::label($set) : null,
+            'author' => User::find($this->fileUserId)?->author_string,
+            'license' => $this->fileLicense?->label(),
+        ];
+    }
+
+    /**
+     * The file's author when they are a library user, else the typed author, which is the library
+     * user with that username if there is one.
+     *
+     * @param array<string, mixed> $data
+     */
+    protected function authorString(array $data): string
+    {
+        $user = User::find($this->fileUserId) ?? User::firstWhere('name', $data['author_username']);
+
+        return $user?->author_string ?? "{$data['author_name']} [{$data['author_username']}]";
+    }
+
+    protected function checkFile(mixed $state): void
+    {
+        $this->fileChecked = false;
+        $this->fileSetId = null;
+        $this->fileUserId = null;
+        $this->fileLicense = null;
+        $this->fileTheme = null;
         $this->madeFilename = null;
         $this->renamed = [];
         $this->embedded = [];
@@ -148,29 +205,15 @@ class MakeCompliant extends Component implements HasSchemas
         }
 
         $details = app(CompliantFileMaker::class)->detailsFromFile($file->contents, $file->filename);
+        $this->fileChecked = true;
+        $this->fileSetId = $details['set']?->id;
+        $this->fileUserId = $details['user']?->id;
+        $this->fileLicense = $details['license'];
+        $this->fileTheme = $details['theme'];
+
         $user = Auth::user();
-        $details['author_name'] ??= $user?->realname;
-        $details['author_username'] ??= $user?->name;
-
-        foreach ($details as $field => $value) {
-            if (filled($value)) {
-                $set($field, $value);
-            }
-        }
-    }
-
-    protected function fillFromSet(?string $number, SchemaSet $set): void
-    {
-        if (blank($number)) {
-            return;
-        }
-
-        $number = str_contains($number, '-') ? $number : "{$number}-1";
-        $found = Set::firstWhere('number', $number);
-        if (! is_null($found)) {
-            $set('set_name', $found->name);
-            $set('theme', $found->theme?->name);
-        }
+        $this->data['author_name'] = $details['author_name'] ?? $user?->realname;
+        $this->data['author_username'] = $details['author_username'] ?? $user?->name;
     }
 
     protected function uploadedFile(mixed $state): ?LDrawFile

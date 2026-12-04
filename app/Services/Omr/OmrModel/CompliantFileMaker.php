@@ -5,6 +5,7 @@ namespace App\Services\Omr\OmrModel;
 use App\Enums\License;
 use App\Models\Omr\Set;
 use App\Models\Part\Part;
+use App\Models\User;
 use App\Services\Parser\ImprovedParser;
 use App\Services\Parser\ParsedPartCollection;
 use Illuminate\Support\Collection;
@@ -16,10 +17,15 @@ use Illuminate\Support\Str;
  * and unofficial parts are embedded under set-prefixed names.
  *
  * @phpstan-type ModelFile array{name: string, lines: list<string>, kind: 'model'|'part'|'data'}
- * @phpstan-type Details array{set_number: string, set_name: string, sub_model_name?: ?string, theme?: ?string, author_name: string, author_username?: ?string, embed_unofficial?: bool}
+ * @phpstan-type Details array{set: Set, sub_model_name?: ?string, theme?: ?string, author: string, license: License, embed_unofficial?: bool}
  */
 class CompliantFileMaker
 {
+    /**
+     * The licenses an OMR model may be under.
+     */
+    public const LICENSES = [License::CC_BY_4, License::CC0];
+
     /**
      * Header metas replaced or carried over into the new header. The first line of a file is also
      * header when it is a description.
@@ -32,25 +38,34 @@ class CompliantFileMaker
     protected const COMMANDS = ['STEP', 'ROTSTEP', 'BFC', 'CLEAR', 'PAUSE', 'PRINT', 'WRITE', 'SAVE', 'GHOST', 'MLCAD', 'LPUB', 'BUFEXCHG', 'NOFILE', 'FILE'];
 
     /**
-     * Values for the form, read from the file and the set it names.
+     * What the file says about itself: the set its name gives, the library user its main model's
+     * author is, the license its model files share if that is one an OMR model may have, and its theme.
+     * The main model's author is also given as written, for when it is not a library user.
      *
-     * @return array{set_number: ?string, set_name: ?string, theme: ?string, author_name: ?string, author_username: ?string}
+     * @return array{set: ?Set, user: ?User, author_name: ?string, author_username: ?string, license: ?License, theme: ?string}
      */
     public function detailsFromFile(string $contents, string $filename): array
     {
         $files = $this->splitFiles($contents, $filename);
         $checker = app(UploadChecker::class);
         $setNumber = $checker->setNumber($filename) ?? $checker->setNumber($files[0]['name'] ?? '');
-        $set = is_null($setNumber) ? null : Set::firstWhere('number', $setNumber);
-        $author = (new ParsedPartCollection(implode("\n", $files[0]['lines'] ?? [])))->author();
+        $main = new ParsedPartCollection(implode("\n", $files[0]['lines'] ?? []));
+        $author = $main->author();
         preg_match('~^\h*0\h+!THEME\h+(.+?)\h*$~mi', $contents, $theme);
 
+        $licenses = collect($files)
+            ->where('kind', 'model')
+            ->map(fn (array $file): ?License => License::tryFromText($this->licenseText($file['lines']) ?? ''))
+            ->unique();
+        $license = $licenses->count() === 1 && in_array($licenses->first(), self::LICENSES, true) ? $licenses->first() : null;
+
         return [
-            'set_number' => is_null($setNumber) ? null : $this->omrSetNumber($setNumber),
-            'set_name' => $set?->name,
-            'theme' => $theme[1] ?? $set?->theme?->name,
+            'set' => is_null($setNumber) ? null : Set::firstWhere('number', $setNumber),
+            'user' => $main->authorUser(),
             'author_name' => $author['realname'] ?? null,
             'author_username' => $author['username'] ?? null,
+            'license' => $license,
+            'theme' => $theme[1] ?? null,
         ];
     }
 
@@ -60,10 +75,10 @@ class CompliantFileMaker
      */
     public function make(string $contents, string $filename, array $details): array
     {
-        $setNumber = $this->omrSetNumber($details['set_number']);
+        $setNumber = $this->omrSetNumber($details['set']->number);
+        $details['theme'] = filled($details['theme'] ?? null) ? $details['theme'] : $details['set']->theme?->name;
         $files = $this->splitFiles($contents, $filename);
         $warnings = [];
-        $mainAuthor = $this->authorText($files[0]['lines'] ?? []);
 
         [$embedded, $libraryWarnings] = $this->libraryParts($files, $details['embed_unofficial'] ?? true);
         $warnings = [...$warnings, ...$libraryWarnings];
@@ -84,7 +99,7 @@ class CompliantFileMaker
                 if ($mirrored > 0) {
                     $warnings[] = "{$names[$this->key($file['name'])]} has {$mirrored} mirrored " . Str::plural('part', $mirrored) . ', mirroring is strongly discouraged';
                 }
-                $lines = $this->modelFile($lines, $names[$this->key($file['name'])], $setNumber, $details, $mainAuthor);
+                $lines = $this->modelFile($lines, $names[$this->key($file['name'])], $setNumber, $details);
             } elseif ($file['kind'] === 'part') {
                 $lines[0] = '0 FILE ' . $names[$this->key($file['name'])];
             }
@@ -100,7 +115,7 @@ class CompliantFileMaker
         }
 
         return [
-            'filename' => $this->mpdFilename($setNumber, $details['set_name'], $details['sub_model_name'] ?? null),
+            'filename' => $this->mpdFilename($setNumber, $details['set']->name, $details['sub_model_name'] ?? null),
             'contents' => ImprovedParser::dosLineEndings(implode("\n\n", $output) . "\n"),
             'renamed' => $renamed,
             'embedded' => array_map(fn (array $file): string => $file['name'], $embedded),
@@ -111,7 +126,7 @@ class CompliantFileMaker
     /**
      * The set number as the OMR writes it: the first set with a number has no "-1" qualifier.
      */
-    public function omrSetNumber(string $number): string
+    protected function omrSetNumber(string $number): string
     {
         return preg_replace('~-1$~', '', trim($number));
     }
@@ -339,20 +354,17 @@ class CompliantFileMaker
     }
 
     /**
-     * A model file with the standard OMR header in place of its old one. Keywords and history are kept,
-     * as are the author, a library license and "Model" status when the file has them.
+     * A model file with the standard OMR header in place of its old one, under the given author and
+     * license. Keywords, history and "Model" status are kept.
      *
      * @param list<string> $lines The file's lines, starting with its 0 FILE line
      * @param Details $details
-     * @param ?string $mainAuthor The main model's author, which the form's author replaces
      * @return list<string>
      */
-    protected function modelFile(array $lines, string $newName, string $setNumber, array $details, ?string $mainAuthor): array
+    protected function modelFile(array $lines, string $newName, string $setNumber, array $details): array
     {
         $body = array_slice($lines, 1);
-        $author = null;
         $model = false;
-        $license = null;
         $keywords = [];
         $history = [];
 
@@ -365,12 +377,8 @@ class CompliantFileMaker
             }
             $start = $line === '' && $index === $start ? $index + 1 : $start;
 
-            if (preg_match('~^0 Author:~i', $line)) {
-                $author ??= $this->authorText([$line]);
-            } elseif (preg_match('~^0 !LDRAW_ORG (.*)$~i', $line, $match)) {
+            if (preg_match('~^0 !LDRAW_ORG (.*)$~i', $line, $match)) {
                 $model = trim($match[1]) === 'Model';
-            } elseif (preg_match('~^0 !LICENSE (.*)$~', $line, $match)) {
-                $license ??= License::tryFromText($match[1]);
             } elseif (preg_match('~^0 !KEYWORDS ~', $line)) {
                 $keywords[] = $line;
             } elseif (preg_match('~^0 !HISTORY ~', $line)) {
@@ -379,18 +387,15 @@ class CompliantFileMaker
             unset($body[$index]);
         }
 
-        if (is_null($author) || $author === $mainAuthor) {
-            $author = trim($details['author_name'] . (filled($details['author_username'] ?? null) ? " [{$details['author_username']}]" : ''));
-        }
         $theme = trim($details['theme'] ?? '');
 
         $header = [
             "0 FILE {$newName}",
             '0 ' . Str::chopStart(Str::chopEnd($newName, '.ldr'), "{$setNumber} - "),
             "0 Name: {$newName}",
-            "0 Author: {$author}",
+            "0 Author: {$details['author']}",
             '0 !LDRAW_ORG ' . ($model ? 'Model' : 'Unofficial_Model'),
-            ($license ?? License::CC_BY_4)->ldrawString(),
+            $details['license']->ldrawString(),
         ];
         $meta = [...($theme === '' ? [] : ["0 !THEME {$theme}"]), ...$keywords];
         foreach ([$meta, $history] as $section) {
@@ -408,15 +413,15 @@ class CompliantFileMaker
     }
 
     /**
-     * The text of the first Author line.
+     * The text of the first !LICENSE line.
      *
      * @param list<string> $lines
      */
-    protected function authorText(array $lines): ?string
+    protected function licenseText(array $lines): ?string
     {
         foreach ($lines as $line) {
-            if (preg_match('~^\h*0\h+Author:\h*(.*?)\h*$~i', $line, $match)) {
-                return $match[1] === '' ? null : preg_replace('~\h+~', ' ', $match[1]);
+            if (preg_match('~^\h*0\h+!LICENSE\h+(.*?)\h*$~', $line, $match)) {
+                return preg_replace('~\h+~', ' ', $match[1]);
             }
         }
 

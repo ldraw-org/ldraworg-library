@@ -3,6 +3,7 @@
 namespace App\Livewire\Omr\OmrModel;
 
 use App\Filament\Forms\Components\AuthorSelect;
+use App\Filament\Forms\Components\SetSelect;
 use App\Filament\Traits\HasOmrModelFormFields;
 use App\Models\Omr\OmrModel;
 use App\Models\Omr\Set;
@@ -14,7 +15,6 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
@@ -51,18 +51,7 @@ class Add extends Component implements HasActions, HasSchemas
                 $this->modelChecksView(),
                 AuthorSelect::make()
                     ->required(),
-                Select::make('set_id')
-                    ->label('Set')
-                    ->searchable()
-                    ->getSearchResultsUsing(fn (string $search): array => Set::query()
-                        ->whereLike('number', "{$search}%")
-                        ->orWhereLike('name', "%{$search}%")
-                        ->orderBy('number')
-                        ->limit(50)
-                        ->get()
-                        ->mapWithKeys(fn (Set $set): array => [$set->id => $this->setLabel($set)])
-                        ->all())
-                    ->getOptionLabelUsing(fn ($value): ?string => ($set = Set::find($value)) ? $this->setLabel($set) : null)
+                SetSelect::make()
                     ->required()
                     ->live()
                     ->createOptionForm([
@@ -88,11 +77,6 @@ class Add extends Component implements HasActions, HasSchemas
                 ...$this->modelDetailFields(),
             ])
             ->statePath('data');
-    }
-
-    protected function setLabel(Set $set): string
-    {
-        return "{$set->number} - {$set->name}";
     }
 
     protected function withSetVersion(string $number): string

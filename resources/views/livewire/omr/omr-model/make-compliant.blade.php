@@ -11,11 +11,24 @@
             @else
                 OMR specification.
             @endif
-            The MPD and its files are named after the set, each model file gets the standard header and
-            unofficial parts are included under the set's name. Keywords and history are kept. Nothing is saved.
+            The MPD and its files are named after the set, each model file gets the standard header with the
+            model's author and license, and unofficial parts are included under the set's name. Keywords and
+            history are kept. You are asked for the set, author or license only when the file does not give them.
+            Nothing is saved.
         </p>
         <form wire:submit="make" class="flex flex-col space-y-2">
             {{ $this->form }}
+
+            @if($fileChecked && array_filter($fromFile = $this->fromFile()) !== [])
+                <div>
+                    <div class="font-bold">From the file</div>
+                    <ul class="list-disc list-inside">
+                        @foreach(array_filter($fromFile) as $label => $value)
+                            <li wire:key="from-file-{{ $label }}">{{ Str::ucfirst($label) }}: {{ $value }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
             <x-filament::button type="submit" class="w-fit">
                 <x-filament::loading-indicator wire:loading wire:target="make" class="h-5 w-5" />
