@@ -2,6 +2,7 @@
 
 use App\Enums\License;
 use App\Enums\PartCategory;
+use App\Enums\PartType;
 use App\Livewire\Omr\OmrModel\MakeCompliant;
 use App\Models\Omr\Set;
 use App\Models\Omr\Theme;
@@ -470,6 +471,72 @@ it('points references to moved parts at the parts they moved to, placed as the m
         '1 2 10 20 30 0 0 -1 0 1 0 1 0 0 2301b.dat',
         '1 4 10 20 30 1 0 0 0 1 0 0 0 1 3001.dat',
     ]);
+});
+
+it('gives data files the set prefix and points the texture maps at them', function () {
+    $component = Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => compliantUpload('6712.mpd', [
+            '0 FILE main.ldr',
+            '0 Author: Joe Smith [jsmith]',
+            License::CC_BY_4->ldrawString(),
+            '0 !TEXMAP START PLANAR -10 0 -10 10 0 -10 -10 0 10 sign.png GLOSSMAP sign gloss.png',
+            '0 !TEXMAP NEXT CYLINDRICAL 0 0 0 0 -10 0 10 0 0 360 Sign.PNG',
+            '0 !TEXMAP START PLANAR -10 0 -10 10 0 -10 -10 0 10 3001p01.png',
+            '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
+            '0 !TEXMAP END',
+            '0 !DATA sign.png',
+            '0 !: iVBORw0KGgo=',
+            '0 !DATA sign gloss.png',
+            '0 !: iVBORw0KGgo=',
+            '0 !DATA 6712 - done.png',
+            '0 !: iVBORw0KGgo=',
+        ])])
+        ->call('make')
+        ->assertSet('renamed', [
+            'main.ldr' => '6712 - main.ldr',
+            'sign.png' => '6712 - sign.png',
+            'sign gloss.png' => '6712 - sign gloss.png',
+        ]);
+
+    expect(array_slice(downloadedLines($component), 9))->toBe([
+        '0 !TEXMAP START PLANAR -10 0 -10 10 0 -10 -10 0 10 6712 - sign.png GLOSSMAP 6712 - sign gloss.png',
+        '0 !TEXMAP NEXT CYLINDRICAL 0 0 0 0 -10 0 10 0 0 360 6712 - sign.png',
+        '0 !TEXMAP START PLANAR -10 0 -10 10 0 -10 -10 0 10 3001p01.png',
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
+        '0 !TEXMAP END',
+        '',
+        '0 !DATA 6712 - sign.png',
+        '0 !: iVBORw0KGgo=',
+        '',
+        '0 !DATA 6712 - sign gloss.png',
+        '0 !: iVBORw0KGgo=',
+        '',
+        '0 !DATA 6712 - done.png',
+        '0 !: iVBORw0KGgo=',
+    ]);
+});
+
+it('gives the textures of the unofficial parts it includes the set prefix', function () {
+    $texture = Part::factory()->unofficial()->create([
+        'filename' => 'parts/textures/33956p01.png',
+        'type' => PartType::PartTexmap,
+    ]);
+    $texture->body->update(['body' => base64_encode('png')]);
+    $part = Part::factory()->unofficial()->withBody('0 !TEXMAP START PLANAR -10 0 -10 10 0 -10 -10 0 10 33956p01.png')->create([
+        'filename' => 'parts/33956.dat',
+        'header' => '0 Part',
+    ]);
+    $part->subparts()->attach($texture->id);
+
+    $component = Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => compliantUpload('6712.ldr', ['1 4 0 0 0 1 0 0 0 1 0 0 0 1 33956.dat'])])
+        ->call('make')
+        ->assertSet('embedded', ['33956.dat', '33956p01.png']);
+
+    expect(downloadedLines($component))
+        ->toContain('0 !TEXMAP START PLANAR -10 0 -10 10 0 -10 -10 0 10 6712 - 33956p01.png')
+        ->toContain('0 !DATA 6712 - 33956p01.png')
+        ->toContain('0 !: ' . base64_encode('png'));
 });
 
 it('includes the unofficial part a moved part moved to', function () {

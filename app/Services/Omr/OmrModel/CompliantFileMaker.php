@@ -18,7 +18,8 @@ use Illuminate\Support\Str;
  * the MPD and its model files are named after the set, every model file gets the standard OMR header,
  * references to moved parts point to where they moved, and unofficial parts are embedded under
  * set-prefixed names with their header unchanged. Parts the MPD already has also get the set prefix
- * and are otherwise kept as they are, apart from references to renamed files; data files are kept as they are.
+ * and are otherwise kept as they are, apart from references to renamed files. Data files get the set
+ * prefix on their !DATA line, and !TEXMAP lines follow them.
  *
  * Kinds: model files, parts and data files the upload has, and library parts this adds.
  *
@@ -48,6 +49,12 @@ class CompliantFileMaker
      * Type 1 lines: indent, colour, the twelve placement numbers and the file.
      */
     protected const TYPE_1 = '~^(\h*)1\h+(\S+)((?:\h+\S+){12})\h+(.+?)$~';
+
+    /**
+     * !TEXMAP START and NEXT lines: everything before the texture file, the texture file, and the
+     * optional GLOSSMAP keyword and glossmap file.
+     */
+    protected const TEXMAP = '~^(\h*0\h+!TEXMAP\h+(?:START|NEXT)\h+\S+(?:\h+[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?(?=\h))+\h+)(.+?)(?:(\h+GLOSSMAP\h+)(.+?))?$~i';
 
     /**
      * Decimal places of the numbers in a line placing the part a moved part moved to.
@@ -119,7 +126,7 @@ class CompliantFileMaker
         $output = [];
         foreach ($files as $file) {
             if ($file['kind'] === 'data') {
-                $output[] = implode("\n", $file['lines']);
+                $output[] = implode("\n", ['0 !DATA ' . $names[$this->key($file['name'])], ...array_slice($file['lines'], 1)]);
                 continue;
             }
 
@@ -294,8 +301,8 @@ class CompliantFileMaker
     }
 
     /**
-     * New names of the model files and parts, keyed by the old name's key. Parts get the set prefix
-     * unless they have it. Data files keep their names.
+     * New names of the files, keyed by the old name's key. Parts and data files get the set prefix
+     * unless they have it.
      *
      * @param list<ModelFile> $files
      * @return array<string, string>
@@ -305,10 +312,6 @@ class CompliantFileMaker
         $names = [];
         $used = [];
         foreach ($files as $file) {
-            if ($file['kind'] === 'data') {
-                continue;
-            }
-
             if ($file['kind'] !== 'model') {
                 $new = Str::startsWith($this->key($file['name']), Str::lower("{$setNumber} - "))
                     ? $file['name']
@@ -346,17 +349,25 @@ class CompliantFileMaker
     }
 
     /**
+     * Renames the files type 1 lines place and the textures and glossmaps !TEXMAP lines use.
+     *
      * @param list<string> $lines
      * @param array<string, string> $names
      * @return list<string>
      */
     protected function renameReferences(array $lines, array $names): array
     {
+        $rename = fn (string $name): string => $names[$this->key($name)] ?? $name;
+
         return array_map(
             fn (string $line): string => preg_replace_callback(
-                '~^(\h*1(?:\h+\S+){13}\h+)(.+?)$~',
-                fn (array $match): string => $match[1] . ($names[$this->key($match[2])] ?? $match[2]),
-                $line,
+                self::TEXMAP,
+                fn (array $match): string => $match[1] . $rename($match[2]) . (isset($match[4]) ? $match[3] . $rename($match[4]) : ''),
+                preg_replace_callback(
+                    '~^(\h*1(?:\h+\S+){13}\h+)(.+?)$~',
+                    fn (array $match): string => $match[1] . $rename($match[2]),
+                    $line,
+                ),
             ),
             $lines,
         );
