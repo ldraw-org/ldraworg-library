@@ -3,6 +3,7 @@
 namespace App\Livewire\Omr\OmrModel;
 
 use App\Enums\License;
+use App\Enums\LibraryIcon;
 use App\Filament\Forms\Components\SetSelect;
 use App\Models\Document\Document;
 use App\Models\Omr\Set;
@@ -56,6 +57,22 @@ class MakeCompliant extends Component implements HasActions, HasSchemas
 
     #[Locked]
     public ?string $fileTheme = null;
+
+    /** @var list<string> Embedded parts the library now has as official parts */
+    #[Locked]
+    public array $officialParts = [];
+
+    /** @var list<string> Embedded parts the Parts Tracker has changed */
+    #[Locked]
+    public array $changedParts = [];
+
+    /** @var array<string, string> */
+    #[Locked]
+    public array $removed = [];
+
+    /** @var list<string> */
+    #[Locked]
+    public array $updated = [];
 
     #[Locked]
     public ?string $madeFilename = null;
@@ -120,6 +137,20 @@ class MakeCompliant extends Component implements HasActions, HasSchemas
                     ->label('Sub Model Name')
                     ->helperText('For alternate models, e.g. from the back of a Creator box')
                     ->visible(fn (): bool => $this->fileChecked),
+                Toggle::make('remove_official')
+                    ->label('Replace embedded parts that are now official')
+                    ->helperText(fn (): string => 'Removes ' . implode(', ', $this->officialParts) . ' from the MPD and uses the official parts instead.')
+                    ->hint('The official parts may differ and break the model')
+                    ->hintIcon(LibraryIcon::Alert->value)
+                    ->hintColor('danger')
+                    ->visible(fn (): bool => $this->officialParts !== []),
+                Toggle::make('update_unofficial')
+                    ->label('Update embedded parts the Parts Tracker has changed')
+                    ->helperText(fn (): string => 'Replaces ' . implode(', ', $this->changedParts) . ' with the Parts Tracker version.')
+                    ->hint('The changed parts may break the model')
+                    ->hintIcon(LibraryIcon::Alert->value)
+                    ->hintColor('danger')
+                    ->visible(fn (): bool => $this->changedParts !== []),
                 Toggle::make('embed_unofficial')
                     ->label('Include unofficial parts from the Parts Tracker')
                     ->helperText('Unofficial parts must be included in the MPD. Parts the file already includes are kept.')
@@ -147,7 +178,11 @@ class MakeCompliant extends Component implements HasActions, HasSchemas
             'author' => $this->authorString($data),
             'license' => $this->fileLicense ?? License::from($data['license']),
             'embed_unofficial' => (bool) ($data['embed_unofficial'] ?? false),
+            'remove_official' => (bool) ($data['remove_official'] ?? false),
+            'update_unofficial' => (bool) ($data['update_unofficial'] ?? false),
         ]);
+        $this->removed = $result['removed'];
+        $this->updated = $result['updated'];
         $this->madeFilename = $result['filename'];
         $this->renamed = $result['renamed'];
         $this->moved = $result['moved'];
@@ -197,6 +232,10 @@ class MakeCompliant extends Component implements HasActions, HasSchemas
         $this->fileUserId = null;
         $this->fileLicense = null;
         $this->fileTheme = null;
+        $this->officialParts = [];
+        $this->changedParts = [];
+        $this->removed = [];
+        $this->updated = [];
         $this->madeFilename = null;
         $this->renamed = [];
         $this->moved = [];
@@ -219,6 +258,8 @@ class MakeCompliant extends Component implements HasActions, HasSchemas
         $this->fileUserId = $details['user']?->id;
         $this->fileLicense = $details['license'];
         $this->fileTheme = $details['theme'];
+        $this->officialParts = $details['official_parts'];
+        $this->changedParts = $details['changed_parts'];
 
         $user = Auth::user();
         $this->data['author_name'] = $details['author_name'] ?? $user?->realname;

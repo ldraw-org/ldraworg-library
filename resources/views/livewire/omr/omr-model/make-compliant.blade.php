@@ -61,6 +61,26 @@
                         </ul>
                     </div>
                 @endif
+                @if($removed !== [])
+                    <div>
+                        <div class="font-bold">Embedded parts replaced by official parts</div>
+                        <ul class="list-disc list-inside">
+                            @foreach($removed as $old => $new)
+                                <li wire:key="made-removed-{{ $loop->iteration }}">{{ $old }} &rarr; {{ $new }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+                @if($updated !== [])
+                    <div>
+                        <div class="font-bold">Embedded parts updated from the Parts Tracker</div>
+                        <ul class="list-disc list-inside">
+                            @foreach($updated as $name)
+                                <li wire:key="made-updated-{{ $loop->iteration }}">{{ $name }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
                 @if($moved !== [])
                     <div>
                         <div class="font-bold">Moved parts replaced</div>

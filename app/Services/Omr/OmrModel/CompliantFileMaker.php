@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type ModelFile array{name: string, lines: list<string>, kind: 'model'|'part'|'data'|'library'}
  * @phpstan-type Placement array{file: string, colour: string, position: list<float>, matrix: list<float>}
- * @phpstan-type Details array{set: Set, sub_model_name?: ?string, theme?: ?string, author: string, license: License, embed_unofficial?: bool}
+ * @phpstan-type Details array{set: Set, sub_model_name?: ?string, theme?: ?string, author: string, license: License, embed_unofficial?: bool, remove_official?: bool, update_unofficial?: bool}
  */
 class CompliantFileMaker
 {
@@ -72,8 +72,9 @@ class CompliantFileMaker
      * author is, the license its model files share if that is one an OMR model may have, and its theme.
      * The main model's author is also given as written, for when it is not a library user.
      * A set not in the OMR yet is added from the Rebrickable downloads, never the API.
+     * Also lists the embedded parts that are now official and those the Parts Tracker has changed.
      *
-     * @return array{set: ?Set, user: ?User, author_name: ?string, author_username: ?string, license: ?License, theme: ?string}
+     * @return array{set: ?Set, user: ?User, author_name: ?string, author_username: ?string, license: ?License, theme: ?string, official_parts: list<string>, changed_parts: list<string>}
      */
     public function detailsFromFile(string $contents, string $filename): array
     {
@@ -89,6 +90,7 @@ class CompliantFileMaker
             ->map(fn (array $file): ?License => License::tryFromText($this->licenseText($file['lines']) ?? ''))
             ->unique();
         $license = $licenses->count() === 1 && in_array($licenses->first(), self::LICENSES, true) ? $licenses->first() : null;
+        $status = $this->embeddedPartStatus($files);
 
         return [
             'set' => is_null($setNumber) ? null : $this->setWriter->findFromSetNumber($setNumber, createIfMissing: true, useApi: false),
@@ -97,12 +99,14 @@ class CompliantFileMaker
             'author_username' => $author['username'] ?? null,
             'license' => $license,
             'theme' => $theme[1] ?? null,
+            'official_parts' => array_keys($status['official']),
+            'changed_parts' => array_keys($status['changed']),
         ];
     }
 
     /**
      * @param Details $details
-     * @return array{filename: string, contents: string, renamed: array<string, string>, moved: array<string, string>, embedded: list<string>, warnings: list<string>}
+     * @return array{filename: string, contents: string, renamed: array<string, string>, moved: array<string, string>, removed: array<string, string>, updated: list<string>, embedded: list<string>, warnings: list<string>}
      */
     public function make(string $contents, string $filename, array $details): array
     {
@@ -110,6 +114,18 @@ class CompliantFileMaker
         $details['theme'] = filled($details['theme'] ?? null) ? $details['theme'] : $details['set']->theme?->name;
         $files = $this->splitFiles($contents, $filename);
         $warnings = [];
+
+        $removed = [];
+        $updated = [];
+        if (($details['remove_official'] ?? false) || ($details['update_unofficial'] ?? false)) {
+            $status = $this->embeddedPartStatus($files);
+            if ($details['remove_official'] ?? false) {
+                [$files, $removed] = $this->removeOfficialParts($files, $status['official']);
+            }
+            if ($details['update_unofficial'] ?? false) {
+                [$files, $updated] = $this->updateChangedParts($files, $status['changed']);
+            }
+        }
 
         [$files, $moved] = $this->replaceMovedParts($files);
         [$embedded, $libraryWarnings] = $this->libraryParts($files, $details['embed_unofficial'] ?? true);
@@ -156,6 +172,8 @@ class CompliantFileMaker
             'contents' => ImprovedParser::dosLineEndings(implode("\n\n", $output) . "\n"),
             'renamed' => $renamed,
             'moved' => $moved,
+            'removed' => $removed,
+            'updated' => $updated,
             'embedded' => array_map(fn (array $file): string => $file['name'], $embedded),
             'warnings' => $warnings,
         ];
@@ -237,8 +255,8 @@ class CompliantFileMaker
      */
     protected function libraryParts(array $files, bool $embed): array
     {
-        $inFile = collect($files)->map(fn (array $file): string => $this->key($file['name']));
-        $referenced = $this->modelReferences($files)->diff($inFile)->values();
+        $inFile = $this->inFileKeys($files);
+        $referenced = $this->modelReferences($files, ['model', 'library'])->diff($inFile)->values();
 
         if ($referenced->isEmpty()) {
             return [[], []];
@@ -282,7 +300,7 @@ class CompliantFileMaker
             ->whereIn('id', $unofficial->flatMap(fn (Part $part) => $part->descendantsAndSelf()->unofficial()->pluck('id'))->unique())
             ->orderBy('filename')
             ->get()
-            ->reject(fn (Part $part): bool => $inFile->contains($this->key($part->meta_name)))
+            ->reject(fn (Part $part): bool => $inFile->contains($this->partKey($part)))
             ->map(fn (Part $part): array => $part->isTexmap()
                 ? [
                     'name' => basename($part->filename),
@@ -326,6 +344,13 @@ class CompliantFileMaker
 
             $used[] = Str::lower($new);
             $names[$this->key($file['name'])] = $new;
+        }
+
+        // A part or data file is also found by its library name, as an updated part refers to it
+        foreach ($files as $file) {
+            if ($file['kind'] !== 'model') {
+                $names[$this->key($this->libraryName($file['name']))] ??= $names[$this->key($file['name'])];
+            }
         }
 
         return $names;
@@ -484,12 +509,13 @@ class CompliantFileMaker
      * Keys of the files the model files reference.
      *
      * @param list<ModelFile> $files
+     * @param list<string> $kinds The kinds of file to look in
      * @return Collection<int, string>
      */
-    protected function modelReferences(array $files): Collection
+    protected function modelReferences(array $files, array $kinds = ['model']): Collection
     {
         return collect($files)
-            ->where('kind', 'model')
+            ->whereIn('kind', $kinds)
             ->flatMap(fn (array $file): array => $file['lines'])
             ->map(fn (string $line): ?string => preg_match(self::TYPE_1, $line, $match) ? $this->key($match[4]) : null)
             ->filter()
@@ -507,8 +533,7 @@ class CompliantFileMaker
      */
     protected function replaceMovedParts(array $files): array
     {
-        $inFile = collect($files)->map(fn (array $file): string => $this->key($file['name']));
-        $targets = $this->movedTargets($this->modelReferences($files)->diff($inFile)->values()->all());
+        $targets = $this->movedTargets($this->modelReferences($files)->diff($this->inFileKeys($files))->values()->all());
         if ($targets === []) {
             return [$files, []];
         }
@@ -647,6 +672,153 @@ class CompliantFileMaker
         $name = "{$setNumber} - {$setName}" . (filled($subModelName) ? " - {$subModelName}" : '');
 
         return trim(str_replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], '', $name)) . '.mpd';
+    }
+
+    /**
+     * Keys of the files in the MPD, with the library names of its parts and data files.
+     *
+     * @param list<ModelFile> $files
+     * @return Collection<int, string>
+     */
+    protected function inFileKeys(array $files): Collection
+    {
+        return collect($files)
+            ->flatMap(fn (array $file): array => $file['kind'] === 'model'
+                ? [$this->key($file['name'])]
+                : [$this->key($file['name']), $this->key($this->libraryName($file['name']))])
+            ->unique()
+            ->values();
+    }
+
+    /**
+     * An embedded part's or data file's name in the library, without any set prefix.
+     */
+    protected function libraryName(string $name): string
+    {
+        return preg_replace('~^\d+(?:-\d+)?\h+-\h+~', '', trim($name));
+    }
+
+    /**
+     * A library part's key as an MPD names it: without its folder, and textures without theirs.
+     */
+    protected function partKey(Part $part): string
+    {
+        return $this->key(preg_replace('~^(?:parts|p)/(?:textures/)?~', '', $part->filename));
+    }
+
+    /**
+     * The embedded parts and data files the library now has as official parts, with the official
+     * name, and those still unofficial whose Parts Tracker version differs, with that version.
+     *
+     * @param list<ModelFile> $files
+     * @return array{official: array<string, string>, changed: array<string, Part>} Keyed by the embedded name
+     */
+    protected function embeddedPartStatus(array $files): array
+    {
+        $status = ['official' => [], 'changed' => []];
+        $embedded = collect($files)->whereIn('kind', ['part', 'data']);
+        if ($embedded->isEmpty()) {
+            return $status;
+        }
+
+        $parts = Part::with('body')
+            ->whereIn('filename', $embedded->flatMap(function (array $file): array {
+                $name = $this->key($this->libraryName($file['name']));
+
+                return $file['kind'] === 'data' ? ["parts/textures/{$name}", "p/textures/{$name}"] : ["parts/{$name}", "p/{$name}"];
+            }))
+            ->get()
+            ->groupBy(fn (Part $part): string => $this->partKey($part));
+
+        $libraryNames = $embedded
+            ->mapWithKeys(fn (array $file): array => [$this->key($file['name']) => $this->libraryName($file['name'])])
+            ->all();
+
+        foreach ($embedded as $file) {
+            $found = $parts->get($this->key($this->libraryName($file['name'])), new Collection());
+            if ($found->contains(fn (Part $part): bool => $part->isOfficial())) {
+                $status['official'][$file['name']] = $this->libraryName($file['name']);
+            } elseif (($part = $found->first()) && $this->contentOf($file, $libraryNames) !== $this->contentOf($this->trackerFile($part, $file['name']), [])) {
+                $status['changed'][$file['name']] = $part;
+            }
+        }
+
+        return $status;
+    }
+
+    /**
+     * What an embedded file says, ignoring its name line, spacing, blank lines and set prefixes on
+     * the files it refers to.
+     *
+     * @param ModelFile $file
+     * @param array<string, string> $libraryNames Library names keyed by the keys of embedded names
+     */
+    protected function contentOf(array $file, array $libraryNames): string
+    {
+        $lines = array_slice($file['lines'], 1);
+        if ($file['kind'] === 'data') {
+            return implode('', array_map(fn (string $line): string => preg_replace('~^\h*0\h+!:\h*~', '', trim($line)), $lines));
+        }
+
+        return collect($this->renameReferences($lines, $libraryNames))
+            ->map(fn (string $line): string => preg_replace('~\h+~', ' ', trim($line)))
+            ->filter(fn (string $line): bool => $line !== '')
+            ->implode("\n");
+    }
+
+    /**
+     * A Parts Tracker part as an embedded file with the given name.
+     *
+     * @return ModelFile
+     */
+    protected function trackerFile(Part $part, string $name): array
+    {
+        return $part->isTexmap()
+            ? ['name' => $name, 'lines' => ["0 !DATA {$name}", ...array_slice(explode("\n", rtrim($part->get(false, true))), 1)], 'kind' => 'data']
+            : ['name' => $name, 'lines' => ["0 FILE {$name}", ...explode("\n", rtrim(ImprovedParser::unixLineEndings($part->get(false))))], 'kind' => 'library'];
+    }
+
+    /**
+     * Removes the embedded files the library has as official parts and points references to them
+     * at the official parts.
+     *
+     * @param list<ModelFile> $files
+     * @param array<string, string> $official Official names keyed by the embedded name
+     * @return array{0: list<ModelFile>, 1: array<string, string>}
+     */
+    protected function removeOfficialParts(array $files, array $official): array
+    {
+        if ($official === []) {
+            return [$files, []];
+        }
+
+        $names = collect($official)->mapWithKeys(fn (string $new, string $old): array => [$this->key($old) => $new])->all();
+        $files = collect($files)
+            ->reject(fn (array $file): bool => array_key_exists($file['name'], $official))
+            ->map(fn (array $file): array => $file['kind'] === 'data' ? $file : [...$file, 'lines' => $this->renameReferences($file['lines'], $names)])
+            ->values()
+            ->all();
+
+        return [$files, $official];
+    }
+
+    /**
+     * Replaces the embedded files the Parts Tracker has changed with its version, keeping their names.
+     *
+     * @param list<ModelFile> $files
+     * @param array<string, Part> $changed Tracker parts keyed by the embedded name
+     * @return array{0: list<ModelFile>, 1: list<string>}
+     */
+    protected function updateChangedParts(array $files, array $changed): array
+    {
+        $files = array_map(
+            fn (array $file): array => isset($changed[$file['name']]) && $file['kind'] !== 'model'
+                ? $this->trackerFile($changed[$file['name']], $file['name'])
+                : $file,
+            $files,
+        );
+
+        return [$files, array_keys($changed)];
     }
 
     /**

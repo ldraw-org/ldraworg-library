@@ -539,6 +539,135 @@ it('gives the textures of the unofficial parts it includes the set prefix', func
         ->toContain('0 !: ' . base64_encode('png'));
 });
 
+it('offers to replace or update embedded parts only when the library has changed them', function () {
+    Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => compliantUpload('6712.mpd', [
+            '0 FILE main.ldr',
+            '0 Author: Joe Smith [jsmith]',
+            License::CC_BY_4->ldrawString(),
+            '1 4 0 0 0 1 0 0 0 1 0 0 0 1 custom.dat',
+            '0 FILE custom.dat',
+            '0 !LDRAW_ORG Unofficial_Part',
+            '3 16 0 0 0 1 0 0 0 1 0',
+        ])])
+        ->assertFormFieldHidden('remove_official')
+        ->assertFormFieldHidden('update_unofficial');
+});
+
+it('replaces embedded parts that are now official when asked', function () {
+    Part::factory()->official()->create(['filename' => 'parts/textures/3001p01.png', 'type' => PartType::PartTexmap]);
+    $upload = compliantUpload('6712.mpd', [
+        '0 FILE main.ldr',
+        '0 Author: Joe Smith [jsmith]',
+        License::CC_BY_4->ldrawString(),
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 6712 - 3001.dat',
+        '0 !TEXMAP START PLANAR -10 0 -10 10 0 -10 -10 0 10 3001p01.png',
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 custom.dat',
+        '0 !TEXMAP END',
+        '0 FILE 6712 - 3001.dat',
+        '0 Brick 2 x 4',
+        '0 !LDRAW_ORG Unofficial_Part',
+        '3 16 0 0 0 1 0 0 0 1 0',
+        '0 FILE custom.dat',
+        '0 !LDRAW_ORG Unofficial_Part',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 6712 - 3001.dat',
+        '0 !DATA 3001p01.png',
+        '0 !: iVBORw0KGgo=',
+    ]);
+
+    $kept = Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => $upload])
+        ->assertFormFieldVisible('remove_official')
+        ->assertSee('Removes 6712 - 3001.dat, 3001p01.png from the MPD')
+        ->call('make')
+        ->assertSet('removed', []);
+    expect(downloadedLines($kept))->toContain('0 FILE 6712 - 3001.dat', '0 !DATA 6712 - 3001p01.png');
+
+    $replaced = Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => $upload])
+        ->fillForm(['remove_official' => true])
+        ->call('make')
+        ->assertSet('removed', ['6712 - 3001.dat' => '3001.dat', '3001p01.png' => '3001p01.png'])
+        ->assertSet('warnings', []);
+
+    expect(array_slice(downloadedLines($replaced), 9))->toBe([
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
+        '0 !TEXMAP START PLANAR -10 0 -10 10 0 -10 -10 0 10 3001p01.png',
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 6712 - custom.dat',
+        '0 !TEXMAP END',
+        '',
+        '0 FILE 6712 - custom.dat',
+        '0 !LDRAW_ORG Unofficial_Part',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
+    ]);
+});
+
+it('updates embedded parts the Parts Tracker has changed when asked', function () {
+    $subfile = Part::factory()->unofficial()->withBody('3 16 0 0 0 1 0 0 0 1 0')->create([
+        'filename' => 'parts/s/33956s01.dat',
+        'header' => '0 ~Subpart',
+    ]);
+    $part = Part::factory()->unofficial()->withBody('1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\33956s01.dat')->create([
+        'filename' => 'parts/33956.dat',
+        'header' => "0 Saddle\n0 Name: 33956.dat\n0 !LDRAW_ORG Unofficial_Part\n\n0 !HISTORY 2026-01-01 [jsmith] Split",
+    ]);
+    $part->subparts()->attach($subfile->id);
+    Part::factory()->unofficial()->withBody('3 16 0 0 0 1 0 0 0 1 0')->create([
+        'filename' => 'parts/33957.dat',
+        'header' => '0 Bridle',
+    ]);
+    $upload = compliantUpload('6712.mpd', [
+        '0 FILE main.ldr',
+        '0 Author: Joe Smith [jsmith]',
+        License::CC_BY_4->ldrawString(),
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 6712 - 33956.dat',
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 6712 - 33957.dat',
+        '0 FILE 6712 - 33956.dat',
+        '0 Saddle',
+        '0 Name: 33956.dat',
+        '0 !LDRAW_ORG Unofficial_Part',
+        '3 16 0 0 0 1 0 0 0 1 0',
+        '0 FILE 6712 - 33957.dat',
+        '0 Bridle',
+        '',
+        '3  16 0 0 0 1 0 0 0 1 0',
+    ]);
+
+    Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => $upload])
+        ->assertSee('Replaces 6712 - 33956.dat with the Parts Tracker version')
+        ->call('make')
+        ->assertSet('updated', []);
+
+    $component = Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => $upload])
+        ->fillForm(['update_unofficial' => true])
+        ->call('make')
+        ->assertSet('updated', ['6712 - 33956.dat'])
+        ->assertSet('embedded', ['s\\33956s01.dat']);
+
+    expect(array_slice(downloadedLines($component), 12))->toBe([
+        '0 FILE 6712 - 33956.dat',
+        '0 Saddle',
+        '0 Name: 33956.dat',
+        '0 !LDRAW_ORG Unofficial_Part',
+        '',
+        '0 !HISTORY 2026-01-01 [jsmith] Split',
+        '',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 6712 - s\\33956s01.dat',
+        '',
+        '0 FILE 6712 - 33957.dat',
+        '0 Bridle',
+        '',
+        '3  16 0 0 0 1 0 0 0 1 0',
+        '',
+        '0 FILE 6712 - s\\33956s01.dat',
+        '0 ~Subpart',
+        '',
+        '3 16 0 0 0 1 0 0 0 1 0',
+    ]);
+});
+
 it('includes the unofficial part a moved part moved to', function () {
     Part::factory()->official()->withBody('1 16 0 0 0 1 0 0 0 1 0 0 0 1 33956.dat')->create([
         'filename' => 'parts/100.dat',
