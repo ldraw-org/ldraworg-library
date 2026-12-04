@@ -83,6 +83,28 @@ it('asks for the set when the file name does not give one', function () {
     expect(downloadedLines($component)[0])->toBe('0 FILE 6712 - model.ldr');
 });
 
+it('resets the page when the file is removed, so another can be made', function () {
+    Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => compliantUpload('model.ldr', ['1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat'], 'Willy Tschager [Holly-Wood]')])
+        ->call('make')
+        ->assertHasFormErrors(['set_id' => 'required'])
+        ->fillForm(['set_id' => $this->set->id, 'sub_model_name' => 'Alternate', 'embed_unofficial' => false])
+        ->call('make')
+        ->assertFileDownloaded('6712 - Sheriff\'s Showdown - Alternate.mpd')
+        ->fillForm(['modelfile' => []])
+        ->assertSet('madeFilename', null)
+        ->assertSet('renamed', [])
+        ->assertFormFieldHidden('set_id')
+        ->assertFormFieldHidden('author_name')
+        ->assertDontSee('From the file')
+        ->assertSchemaStateSet(['set_id' => null, 'sub_model_name' => null, 'author_name' => null, 'embed_unofficial' => true])
+        ->fillForm(['modelfile' => [compliantUpload('6901-2.ldr', ['1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat'])]])
+        ->assertHasNoFormErrors()
+        ->assertFormFieldHidden('set_id')
+        ->call('make')
+        ->assertFileDownloaded('6901-2 - Space Plane.mpd');
+});
+
 it('asks for the author when they are not a library user, filled in from the file', function () {
     $component = Livewire::test(MakeCompliant::class)
         ->fillForm(['modelfile' => compliantUpload('6712.ldr', ['1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat'], 'Willy Tschager [Holly-Wood]')])
@@ -239,7 +261,7 @@ it('renames the files and gives each model file the standard header and author, 
 
 it('wraps a single model file and keeps the set number qualifier', function () {
     $component = Livewire::test(MakeCompliant::class)
-        ->fillForm(['modelfile' => compliantUpload('6901-2.ldr', ['1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat'])])
+        ->fillForm(['modelfile' => [compliantUpload('6901-2.ldr', ['1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat'])]])
         ->call('make')
         ->assertFileDownloaded('6901-2 - Space Plane.mpd');
 

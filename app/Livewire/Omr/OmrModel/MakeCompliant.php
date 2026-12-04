@@ -241,6 +241,12 @@ class MakeCompliant extends Component implements HasActions, HasSchemas
         $this->moved = [];
         $this->embedded = [];
         $this->warnings = [];
+        // Each file starts from a clean form, so several can be made without reloading the page
+        foreach (['set_id', 'author_name', 'author_username', 'license', 'sub_model_name', 'remove_official', 'update_unofficial'] as $field) {
+            $this->data[$field] = null;
+        }
+        $this->data['embed_unofficial'] = true;
+        $this->resetErrorBag();
 
         if (blank($state)) {
             return;
