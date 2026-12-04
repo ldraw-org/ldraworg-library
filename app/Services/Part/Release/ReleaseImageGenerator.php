@@ -3,6 +3,8 @@
 namespace App\Services\Part\Release;
 
 use App\Models\Part\PartRelease;
+use App\Services\Cache\CacheKey;
+use App\Services\Cache\CacheService;
 use App\Services\UpdateImageGenerator;
 use Spatie\Image\Image;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -10,6 +12,15 @@ use Spatie\TemporaryDirectory\TemporaryDirectory;
 
 class ReleaseImageGenerator
 {
+    public function __construct(
+        protected CacheService $cache,
+    ) {
+    }
+
+    /**
+     * Attach the release's update image, then refresh the cached current release: it is warmed before
+     * this queued step runs, so it would otherwise keep an empty image collection.
+     */
     public function handle(PartRelease $release): void
     {
         $tempDir = TemporaryDirectory::make()->deleteWhenDestroyed();
@@ -24,6 +35,9 @@ class ReleaseImageGenerator
         Image::load($imagePath)->optimize()->save($imagePath);
         $release->clearMediaCollection('image');
         $release->addMedia($imagePath)->toMediaCollection('image');
+
+        $this->cache->reset(CacheKey::PartReleaseCurrent);
+        $this->cache->warm(CacheKey::PartReleaseCurrent);
     }
 
     protected function generateImage(PartRelease $release): string

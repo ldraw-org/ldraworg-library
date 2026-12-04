@@ -6,18 +6,14 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-test('ldraw member middleware', function () {
+it('sends guests to log in and forbids users who are not LDraw.org members', function () {
     $route = route('poll.index');
 
+    $this->get($route)->assertRedirectToRoute('login');
+
     $user = User::factory()->create();
+    $this->actingAs($user)->get($route)->assertForbidden();
 
-    $response = $this->get($route);
-    $response->assertRedirectToRoute('joinldraw');
-
-    $response = $this->actingAs($user)->get($route);
-    $response->assertRedirectToRoute('joinldraw');
-
-    $user->syncPermissions([Permission::LdrawMemberAccess]);
-    $response = $this->actingAs($user)->get($route);
-    $response->assertForbidden();
+    $user->syncPermissions([Permission::LdrawMemberAccess, Permission::PollVote]);
+    $this->actingAs($user)->get($route)->assertOk();
 });
