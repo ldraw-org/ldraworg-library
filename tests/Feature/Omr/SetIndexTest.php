@@ -91,6 +91,14 @@ it('does not run more queries as the latest models list grows', function () {
     expect($threeModels)->toBe($oneModel);
 });
 
+it('escapes the set name of the latest models only once', function () {
+    omrSetWithModel('6075-1')->update(['name' => 'Wolfpack Tower & Ship']);
+
+    expect(Blade::render('<x-omr-model.latest />'))
+        ->toContain('6075-1 - Wolfpack Tower &amp; Ship')
+        ->not->toContain('&amp;amp;');
+});
+
 it('filters by theme including its sub-themes', function () {
     Theme::create(['id' => 4, 'name' => 'Space']);
     $town = omrSetWithModel('6390-1', 1);

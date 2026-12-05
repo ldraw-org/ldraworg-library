@@ -1,8 +1,8 @@
 @forelse($models as $model)
     <x-card
-        title="{{$model->set->number}} - {{$model->set->name}}"
-        link="{{route('omr.sets.show', $model->set)}}"
-        image="{{$model->getFirstMediaUrl('image', 'feed-image')}}"
+        :title="$model->set->number . ' - ' . $model->set->name"
+        :link="route('omr.sets.show', $model->set)"
+        :image="$model->getFirstMediaUrl('image', 'feed-image')"
     >
         <div class="text-sm text-gray-500">
             {{$model->alt_model_name ?? 'Main Model'}}
