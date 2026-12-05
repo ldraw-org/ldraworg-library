@@ -5,11 +5,13 @@ namespace App\Livewire;
 use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
-use Filament\Schemas\Components\View;
+use Filament\Schemas\Components\Html;
 use App\Enums\License;
 use App\Enums\Permission;
 use App\Models\Mybb\MybbUser;
 use App\Models\User;
+use App\Services\Markdown\MarkdownService;
+use App\Settings\LibrarySettings;
 use Filament\Forms\Components\Checkbox;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
@@ -55,10 +57,7 @@ class JoinLdraw extends Component implements HasSchemas
         return $schema
             ->components([
                 Wizard::make([
-                    Step::make('Read Bylaws')
-                        ->schema([
-                            View::make('documents.bylaws'),
-                        ]),
+                    ...$this->documentSteps(),
                     Step::make('Acknowledge and Join')
                         ->schema([
                             Checkbox::make('age-check')
@@ -75,6 +74,28 @@ class JoinLdraw extends Component implements HasSchemas
                 ->submitAction(new HtmlString(Blade::render("<x-filament::button type=\"submit\">\n<x-filament::loading-indicator wire:loading wire:target=\"joinOrg\" class=\"h-5 w-5\" />\nSubmit\n</x-filament::button>")))
             ])
             ->statePath('data');
+    }
+
+    /**
+     * The step showing the document chosen in the library settings, if any.
+     *
+     * @return array<int, Step>
+     */
+    protected function documentSteps(): array
+    {
+        $document = app(LibrarySettings::class)->joinDocument();
+        if (is_null($document)) {
+            return [];
+        }
+
+        $content = app(MarkdownService::class)->parse($document->content)->content;
+
+        return [
+            Step::make('Read ' . $document->title)
+                ->schema([
+                    Html::make(new HtmlString(Blade::render('<x-document.body :$document :$content />', compact('document', 'content')))),
+                ]),
+        ];
     }
 
     public function joinOrg()

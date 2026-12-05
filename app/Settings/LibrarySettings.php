@@ -2,6 +2,8 @@
 
 namespace App\Settings;
 
+use App\Enums\DocumentType;
+use App\Models\Document\Document;
 use Spatie\LaravelSettings\Settings;
 
 class LibrarySettings extends Settings
@@ -39,6 +41,18 @@ class LibrarySettings extends Settings
     public array $pattern_codes = [];
 
     public bool $tracker_locked = false;
+
+    public ?int $join_document_id = null;
+
+    /**
+     * The document shown on the Join LDraw.org page, or null when none is set or it no longer exists.
+     */
+    public function joinDocument(): ?Document
+    {
+        return is_null($this->join_document_id)
+            ? null
+            : Document::where('type', DocumentType::Markdown)->find($this->join_document_id);
+    }
 
     public static function group(): string
     {

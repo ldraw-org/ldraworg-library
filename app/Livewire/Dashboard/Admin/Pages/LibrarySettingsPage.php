@@ -5,7 +5,9 @@ namespace App\Livewire\Dashboard\Admin\Pages;
 use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use App\Enums\DocumentType;
 use App\Enums\License;
+use App\Models\Document\Document;
 use App\Enums\Permission;
 use App\Settings\LibrarySettings;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
@@ -44,6 +46,12 @@ class LibrarySettingsPage extends Component implements HasSchemas
                                     ->label('Max Items for Quick Search')
                                     ->required()
                                     ->integer(),
+                                Select::make('join_document_id')
+                                    ->label('Join LDraw.org Page Document')
+                                    ->helperText('Shown as the first step of the Join LDraw.org page. Leave empty to show no document.')
+                                    ->options(fn (): array => Document::where('type', DocumentType::Markdown)->orderBy('title')->pluck('title', 'id')->all())
+                                    ->searchable()
+                                    ->placeholder('None'),
                            ]),
                         Tab::make('LDView Settings')
                             ->schema([
@@ -65,6 +73,7 @@ class LibrarySettingsPage extends Component implements HasSchemas
             'ldview_options' => $settings->ldview_options,
             'default_part_license' => $settings->default_part_license,
             'quick_search_limit' => $settings->quick_search_limit,
+            'join_document_id' => $settings->join_document_id,
         ];
         $this->form->fill($form_data);
     }
@@ -76,6 +85,7 @@ class LibrarySettingsPage extends Component implements HasSchemas
         $settings->ldview_options = $form_data['ldview_options'];
         $settings->quick_search_limit = $form_data['quick_search_limit'];
         $settings->default_part_license = $form_data['default_part_license'];
+        $settings->join_document_id = $form_data['join_document_id'];
         $settings->save();
     }
 
