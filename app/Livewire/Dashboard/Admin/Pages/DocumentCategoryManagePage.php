@@ -26,7 +26,7 @@ class DocumentCategoryManagePage extends BasicResourceManagePage
     public function table(Table $table): Table
     {
         return $table
-            ->query(DocumentCategory::query())
+            ->query(DocumentCategory::query()->withCount('documents'))
             ->defaultSort('order')
             ->reorderable('order')
             ->columns([
@@ -38,7 +38,7 @@ class DocumentCategoryManagePage extends BasicResourceManagePage
                 EditAction::make()
                     ->schema($this->documentCategoryFields()),
                 DeleteAction::make()
-                    ->visible(fn (DocumentCategory $c) => $c->documents->isEmpty())
+                    ->visible(fn (DocumentCategory $c): bool => $c->documents_count === 0)
             ])
             ->headerActions([
                 CreateAction::make()

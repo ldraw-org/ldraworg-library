@@ -2,10 +2,12 @@
 
 use App\Enums\Permission;
 use App\Livewire\Dashboard\Admin\Pages\DocumentCategoryManagePage;
+use App\Models\Document\Document;
 use App\Models\Document\DocumentCategory;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -42,4 +44,27 @@ it('keeps the slug when a category is renamed', function () {
         ->assertHasNoFormErrors();
 
     expect($category->refresh())->title->toBe('New')->slug->toBe('old');
+});
+
+it('only offers delete for empty categories without a query per row', function () {
+    $empty = DocumentCategory::factory()->create();
+    $used = Document::factory()->create()->category;
+
+    $countTableQueries = function (): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        Livewire::test(DocumentCategoryManagePage::class)->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $countTableQueries();
+    $fewCategories = $countTableQueries();
+    Document::factory()->count(5)->create();
+
+    expect($countTableQueries())->toBe($fewCategories);
+
+    Livewire::test(DocumentCategoryManagePage::class)
+        ->assertActionVisible(TestAction::make('delete')->table($empty))
+        ->assertActionHidden(TestAction::make('delete')->table($used));
 });
