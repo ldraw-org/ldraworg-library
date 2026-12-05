@@ -6,6 +6,7 @@ use App\Enums\LibraryIcon;
 use App\Filament\Traits\HasOmrModelFormFields;
 use App\Models\Omr\OmrModel;
 use App\Models\Omr\Set;
+use App\Services\Omr\OmrModel\CompliantFileMaker;
 use App\Services\Omr\OmrModel\ModelFile;
 use App\Services\Omr\OmrModel\Updater;
 use Filament\Actions\Action;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class Show extends Component implements HasActions, HasSchemas
 {
@@ -57,7 +59,13 @@ class Show extends Component implements HasActions, HasSchemas
             ->label('Download')
             ->color('blue')
             ->record(fn (array $arguments): ?OmrModel => $this->set->models->find($arguments['model'] ?? null))
-            ->url(fn (OmrModel $record) => $record->getFirstMediaUrl('file'));
+            ->action(fn (OmrModel $record, ModelFile $file, CompliantFileMaker $maker): StreamedResponse => response()->streamDownload(
+                function () use ($record, $file): void {
+                    echo $file->contents($record);
+                },
+                $maker->mpdFilename($record->set, $record->alt_model_name),
+                ['Content-Type' => 'text/plain'],
+            ));
     }
 
     public function viewModelAction(): Action
