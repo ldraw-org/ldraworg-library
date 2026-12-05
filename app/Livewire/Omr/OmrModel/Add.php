@@ -2,12 +2,10 @@
 
 namespace App\Livewire\Omr\OmrModel;
 
-use App\Filament\Forms\Components\AuthorSelect;
 use App\Filament\Forms\Components\SetSelect;
 use App\Filament\Traits\HasOmrModelFormFields;
 use App\Models\Omr\OmrModel;
 use App\Models\Omr\Set;
-use App\Models\User;
 use App\Services\LDraw\LDrawModelMaker;
 use App\Services\Omr\OmrModel\Creator;
 use Filament\Actions\Action;
@@ -44,8 +42,7 @@ class Add extends Component implements HasActions, HasSchemas
             ->components([
                 $this->modelFileField(),
                 $this->modelChecksView(),
-                AuthorSelect::make()
-                    ->required(),
+                ...$this->modelAuthorFields(),
                 SetSelect::make()
                     ->required()
                     ->live(),
@@ -80,7 +77,7 @@ class Add extends Component implements HasActions, HasSchemas
         /** @var TemporaryUploadedFile $file */
         $file = $data['modelfile'];
         $set = Set::findOrFail($data['set_id']);
-        $model = $creator->create($file->get(), $file->getClientOriginalName(), $set, User::findOrFail($data['user_id']), $data);
+        $model = $creator->create($file->get(), $file->getClientOriginalName(), $set, $data);
 
         Notification::make()
             ->title("Added {$model->filename()} to {$set->number} - {$set->name}")
@@ -92,6 +89,7 @@ class Add extends Component implements HasActions, HasSchemas
             ->send();
 
         $this->checks = [];
+        $this->fileLicense = null;
         $this->form->fill();
     }
 

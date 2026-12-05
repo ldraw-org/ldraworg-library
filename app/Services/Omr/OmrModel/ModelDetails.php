@@ -6,9 +6,27 @@ use App\Enums\License;
 use App\Models\Omr\OmrModel;
 use App\Models\User;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 
 class ModelDetails
 {
+    /**
+     * The library user with the author username, or a new user with the author's real name, username
+     * and email, or a placeholder email, under the given license.
+     *
+     * @param array{author_name: string, author_username: string, author_email?: ?string} $data
+     */
+    public function author(array $data, ?License $license): User
+    {
+        return User::firstWhere('name', $data['author_username']) ?? User::create([
+            'name' => $data['author_username'],
+            'realname' => $data['author_name'],
+            'email' => filled($data['author_email'] ?? null) ? $data['author_email'] : "{$data['author_username']}@ldraw.org",
+            'password' => bcrypt(Str::random(40)),
+            'license' => $license,
+        ]);
+    }
+
     /**
      * Attributes for a model written by the given author, who is given the OMR Author role if needed.
      * An existing model keeps its license unless the author changes.

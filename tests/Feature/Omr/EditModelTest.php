@@ -74,7 +74,8 @@ it('fills the form with the model details', function () {
     Livewire::test(Show::class, ['set' => $this->set])
         ->mountAction(editModel($this->model))
         ->assertActionDataSet([
-            'user_id' => $this->author->id,
+            'author_name' => 'Model Maker',
+            'author_username' => 'ModelMaker',
             'alt_model' => false,
             'notes' => 'Original notes',
         ]);
@@ -86,7 +87,8 @@ it('updates the details and renames the file when the model becomes an alternate
 
     Livewire::test(Show::class, ['set' => $this->set])
         ->callAction(editModel($this->model), data: [
-            'user_id' => $newAuthor->id,
+            'author_name' => $newAuthor->realname,
+            'author_username' => $newAuthor->name,
             'alt_model' => true,
             'alt_model_name' => 'C Model',
             'missing_stickers' => true,
@@ -105,7 +107,6 @@ it('updates the details and renames the file when the model becomes an alternate
     ])
         ->and($this->model->getFirstMedia('file')->file_name)->toBe('6399-1_C-Model.mpd')
         ->and($newAuthor->fresh()->hasRole('OMR Author'))->toBeTrue();
-    Queue::assertNotPushed(GenerateOmrModelImage::class);
 });
 
 it('keeps the license when the author does not change', function () {
@@ -175,7 +176,8 @@ it('fills the keywords and history from the main model of the stored file', func
         });
 });
 
-it('writes the edited keywords and history and the Model status into the stored file without a new image', function () {
+it('makes the stored file compliant again with the edited keywords and history when no file is given', function () {
+    $this->model->update(['license' => License::CC_BY_4]);
     $this->model->clearMediaCollection('file');
     $this->model->addMedia(compliantOmrModelFile())->usingFilename('6399-1.mpd')->toMediaCollection('file');
 
@@ -204,13 +206,13 @@ it('writes the edited keywords and history and the Model status into the stored 
         '1 16 0 0 0 1 0 0 0 1 0 0 0 1 6399 - cabin.ldr',
         '',
         '0 FILE 6399 - cabin.ldr',
-        '0 Cabin',
+        '0 cabin',
         '0 Name: 6399 - cabin.ldr',
         '0 Author: Model Maker [ModelMaker]',
         '0 !LDRAW_ORG Model',
     ]))
         ->toContain("0 !LDRAW_ORG Unofficial_Part\r\n");
-    Queue::assertNotPushed(GenerateOmrModelImage::class);
+    Queue::assertPushed(GenerateOmrModelImage::class);
 });
 
 it('fills the keywords and history from a replacement file', function () {

@@ -90,13 +90,6 @@ class CompliantFileMaker
         $setNumber = $checker->setNumber($filename) ?? $checker->setNumber($files[0]['name'] ?? '');
         $main = new ParsedPartCollection(implode("\n", $files[0]['lines'] ?? []));
         $author = $main->author();
-        preg_match('~^\h*0\h+!THEME\h+(.+?)\h*$~mi', $contents, $theme);
-
-        $licenses = collect($files)
-            ->where('kind', 'model')
-            ->map(fn (array $file): ?License => License::tryFromText($this->licenseText($file['lines']) ?? ''))
-            ->unique();
-        $license = $licenses->count() === 1 && in_array($licenses->first(), self::LICENSES, true) ? $licenses->first() : null;
         $status = $this->embeddedPartStatus($files);
 
         return [
@@ -104,21 +97,52 @@ class CompliantFileMaker
             'user' => $main->authorUser(),
             'author_name' => $author['realname'] ?? null,
             'author_username' => $author['username'] ?? null,
-            'license' => $license,
-            'theme' => $theme[1] ?? null,
+            'license' => $this->licenseOf($files),
+            'theme' => $this->fileTheme($contents),
             'official_parts' => array_keys($status['official']),
             'changed_parts' => array_keys($status['changed']),
         ];
     }
 
     /**
+     * The license the file's model files share, if it is one an OMR model may have.
+     */
+    public function fileLicense(string $contents, string $filename): ?License
+    {
+        return $this->licenseOf($this->splitFiles($contents, $filename));
+    }
+
+    /**
+     * @param list<ModelFile> $files
+     */
+    protected function licenseOf(array $files): ?License
+    {
+        $licenses = collect($files)
+            ->where('kind', 'model')
+            ->map(fn (array $file): ?License => License::tryFromText($this->licenseText($file['lines']) ?? ''))
+            ->unique();
+
+        return $licenses->count() === 1 && in_array($licenses->first(), self::LICENSES, true) ? $licenses->first() : null;
+    }
+
+    /**
+     * The theme of the first !THEME line.
+     */
+    protected function fileTheme(string $contents): ?string
+    {
+        return preg_match('~^\h*0\h+!THEME\h+(.+?)\h*$~mi', $contents, $theme) ? $theme[1] : null;
+    }
+
+    /**
+     * Without a theme in the details, the file's own theme is kept, else the set's theme is used.
+     *
      * @param Details $details
      * @return array{filename: string, contents: string, renamed: array<string, string>, moved: array<string, string>, removed: array<string, string>, updated: list<string>, embedded: list<string>, warnings: list<string>}
      */
     public function make(string $contents, string $filename, array $details): array
     {
         $setNumber = $this->omrSetNumber($details['set']->number);
-        $details['theme'] = filled($details['theme'] ?? null) ? $details['theme'] : $details['set']->theme?->name;
+        $details['theme'] = filled($details['theme'] ?? null) ? $details['theme'] : ($this->fileTheme($contents) ?? $details['set']->theme?->name);
         $files = $this->splitFiles($contents, $filename);
         $warnings = [];
 

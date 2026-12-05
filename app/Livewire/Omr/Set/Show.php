@@ -3,11 +3,9 @@
 namespace App\Livewire\Omr\Set;
 
 use App\Enums\LibraryIcon;
-use App\Filament\Forms\Components\AuthorSelect;
 use App\Filament\Traits\HasOmrModelFormFields;
 use App\Models\Omr\OmrModel;
 use App\Models\Omr\Set;
-use App\Models\User;
 use App\Services\Omr\OmrModel\ModelFile;
 use App\Services\Omr\OmrModel\Updater;
 use Filament\Actions\Action;
@@ -83,10 +81,12 @@ class Show extends Component implements HasActions, HasSchemas
             ->modalSubmitActionLabel('Save')
             ->fillForm(function (OmrModel $record, ModelFile $file): array {
                 $this->checks = [];
+                $this->fileLicense = $this->storedFileLicense($record);
                 $contents = $file->contents($record);
 
                 return [
-                    'user_id' => $record->user_id,
+                    'author_name' => $record->user->realname,
+                    'author_username' => $record->user->name,
                     'alt_model' => $record->alt_model,
                     'alt_model_name' => $record->alt_model_name,
                     'missing_parts' => $record->missing_parts,
@@ -99,8 +99,7 @@ class Show extends Component implements HasActions, HasSchemas
             ->schema(fn (OmrModel $record): array => [
                 $this->modelFileField($record),
                 $this->modelChecksView(),
-                AuthorSelect::make()
-                    ->required(),
+                ...$this->modelAuthorFields(),
                 ...$this->modelDetailFields($record),
                 ...$this->modelHeaderFields(),
             ])
@@ -109,9 +108,10 @@ class Show extends Component implements HasActions, HasSchemas
 
                 /** @var ?TemporaryUploadedFile $file */
                 $file = $this->uploadedFile($data['modelfile'] ?? null);
-                $updater->update($record, User::findOrFail($data['user_id']), $data, $file?->get(), $file?->getClientOriginalName());
+                $updater->update($record, $data, $file?->get(), $file?->getClientOriginalName());
 
                 $this->checks = [];
+                $this->fileLicense = null;
                 $this->model_id = null;
                 $this->set->unsetRelation('models');
             })
