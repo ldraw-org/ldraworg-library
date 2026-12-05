@@ -7,6 +7,7 @@ use App\Models\Document\Document;
 use App\Models\Document\DocumentCategory;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -130,4 +131,75 @@ it('forbids users without document management permission', function () {
     $this->actingAs(User::factory()->create());
 
     Livewire::test(DocumentEditPage::class)->assertForbidden();
+});
+
+it('records a revision with the editor and change note when content changes', function () {
+    $document = Document::factory()->create(['content' => 'Before']);
+
+    Livewire::test(DocumentEditPage::class, ['document' => $document])
+        ->fillForm(['content' => 'After', 'revision_note' => 'Clarified wording'])
+        ->call('save')
+        ->assertHasNoFormErrors()
+        ->assertSchemaStateSet(['revision_note' => null]);
+
+    expect($document->revisions()->count())->toBe(2)
+        ->and($document->revisions()->first())
+        ->content->toBe('After')
+        ->note->toBe('Clarified wording')
+        ->user_id->toBe(Auth::id());
+});
+
+it('records the first revision when a document is created', function () {
+    Livewire::test(DocumentEditPage::class)
+        ->fillForm([
+            'title' => 'Fresh Doc',
+            'type' => DocumentType::Markdown->value,
+            'document_category_id' => DocumentCategory::factory()->create()->id,
+            'maintainer' => 'Someone',
+            'content' => 'First draft',
+            'revision_note' => 'Initial version',
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect(Document::firstWhere('title', 'Fresh Doc')->revisions()->sole())
+        ->content->toBe('First draft')
+        ->note->toBe('Initial version');
+});
+
+it('does not record a revision when only flags or the slug change', function () {
+    $document = Document::factory()->create();
+
+    $document->update(['published' => true, 'restricted' => true, 'slug' => 'moved']);
+
+    expect($document->revisions()->count())->toBe(1);
+});
+
+it('previews a past revision and restores it into the form without saving', function () {
+    $document = Document::factory()->create(['content' => 'Old body']);
+    $oldRevision = $document->revisions()->sole();
+    $document->update(['content' => 'New body']);
+
+    Livewire::test(DocumentEditPage::class, ['document' => $document])
+        ->call('viewRevision', $oldRevision->id)
+        ->assertSee('Old body')
+        ->assertDontSee('New body')
+        ->call('restoreRevision')
+        ->assertSchemaStateSet([
+            'content' => 'Old body',
+            'revision_note' => 'Restored revision from ' . $oldRevision->created_at->format('Y-m-d H:i'),
+        ])
+        ->assertSet('viewingRevisionId', null);
+
+    expect($document->refresh()->content)->toBe('New body')
+        ->and($document->revisions()->count())->toBe(2);
+});
+
+it('cannot view a revision of another document', function () {
+    $document = Document::factory()->create();
+    $otherRevision = Document::factory()->create()->revisions()->sole();
+
+    Livewire::test(DocumentEditPage::class, ['document' => $document])
+        ->call('viewRevision', $otherRevision->id)
+        ->assertNotFound();
 });

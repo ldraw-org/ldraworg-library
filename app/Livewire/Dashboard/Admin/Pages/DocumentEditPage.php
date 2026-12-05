@@ -6,6 +6,7 @@ use App\Enums\DocumentType;
 use App\Filament\Traits\HasDocumentCategoryFormFields;
 use App\Models\Document\Document;
 use App\Models\Document\DocumentCategory;
+use App\Models\Document\DocumentRevision;
 use App\Services\Markdown\MarkdownService;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -19,8 +20,11 @@ use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Unique;
+use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -32,6 +36,8 @@ class DocumentEditPage extends Component implements HasSchemas
     public ?Document $document = null;
 
     public ?array $data = [];
+
+    public ?int $viewingRevisionId = null;
 
     public function mount(?Document $document = null): void
     {
@@ -107,6 +113,12 @@ class DocumentEditPage extends Component implements HasSchemas
                     ->required()
                     ->live(onBlur: true)
                     ->hidden(fn (Get $get): bool => !$this->isLink($get)),
+                TextInput::make('revision_note')
+                    ->label('Change note')
+                    ->helperText('Optional. Saved with this change in the document history.')
+                    ->string()
+                    ->maxLength(255)
+                    ->dehydrated(false),
             ])
             ->model($this->document ?? Document::class)
             ->statePath('data');
@@ -121,9 +133,14 @@ class DocumentEditPage extends Component implements HasSchemas
     {
         $this->authorize('manage', Document::class);
         $data = $this->form->getState();
+        $note = filled($this->data['revision_note'] ?? null) ? $this->data['revision_note'] : null;
 
         if (!is_null($this->document)) {
-            $this->document->update($data);
+            $this->document->fill($data);
+            $this->document->revisionNote = $note;
+            $this->document->save();
+            $this->data['revision_note'] = null;
+            unset($this->revisions);
             Notification::make()
                 ->title('Document saved')
                 ->success()
@@ -131,8 +148,9 @@ class DocumentEditPage extends Component implements HasSchemas
             return;
         }
 
-        $data['order'] = Document::nextOrder();
-        $document = Document::create($data);
+        $document = new Document([...$data, 'order' => Document::nextOrder()]);
+        $document->revisionNote = $note;
+        $document->save();
         $this->form->model($document)->saveRelationships();
         Notification::make()
             ->title('Document created')
@@ -142,16 +160,72 @@ class DocumentEditPage extends Component implements HasSchemas
     }
 
     /**
-     * Builds an unsaved document from the current form state so the preview matches the published page.
+     * Revision list for the history panel, without the snapshot text.
+     *
+     * @return Collection<int, DocumentRevision>
      */
-    protected function previewDocument(): Document
+    #[Computed]
+    public function revisions(): Collection
+    {
+        return $this->document?->revisions()
+            ->select(['id', 'document_id', 'user_id', 'note', 'created_at'])
+            ->with('user')
+            ->get() ?? new Collection();
+    }
+
+    public function viewRevision(int $revisionId): void
+    {
+        $this->authorize('manage', Document::class);
+        $this->viewingRevisionId = $this->findRevision($revisionId)->id;
+    }
+
+    public function closeRevision(): void
+    {
+        $this->viewingRevisionId = null;
+    }
+
+    /**
+     * Loads the viewed revision into the form; it is only applied when the form is saved.
+     */
+    public function restoreRevision(): void
+    {
+        $this->authorize('manage', Document::class);
+        $revision = $this->findRevision($this->viewingRevisionId);
+
+        $this->form->fill([
+            ...$this->data,
+            ...Arr::only($revision->attributesToArray(), DocumentRevision::SNAPSHOT_ATTRIBUTES),
+            'revision_note' => 'Restored revision from ' . $revision->created_at->format('Y-m-d H:i'),
+        ]);
+        $this->viewingRevisionId = null;
+
+        Notification::make()
+            ->title('Revision loaded into the form')
+            ->body('Save to restore it.')
+            ->info()
+            ->send();
+    }
+
+    protected function findRevision(?int $revisionId): DocumentRevision
+    {
+        abort_if(is_null($this->document) || is_null($revisionId), 404);
+
+        return $this->document->revisions()->findOrFail($revisionId);
+    }
+
+    /**
+     * Builds an unsaved document so the preview matches the published page.
+     *
+     * @param array<string, mixed> $attributes
+     */
+    protected function previewDocument(array $attributes): Document
     {
         return (new Document())->forceFill([
-            'title' => $this->data['title'] ?? '',
-            'type' => $this->data['type'] ?? DocumentType::Markdown->value,
-            'maintainer' => $this->data['maintainer'] ?? '',
-            'revision_history' => $this->data['revision_history'] ?? '',
-            'content' => $this->data['content'] ?? '',
+            'title' => $attributes['title'] ?? '',
+            'type' => $attributes['type'] ?? DocumentType::Markdown->value,
+            'maintainer' => $attributes['maintainer'] ?? '',
+            'revision_history' => $attributes['revision_history'] ?? '',
+            'content' => $attributes['content'] ?? '',
             'draft' => (bool) ($this->data['draft'] ?? false),
         ]);
     }
@@ -159,7 +233,8 @@ class DocumentEditPage extends Component implements HasSchemas
     #[Layout('components.layout.admin')]
     public function render(MarkdownService $markdownService): View
     {
-        $preview = $this->previewDocument();
+        $viewingRevision = is_null($this->viewingRevisionId) ? null : $this->findRevision($this->viewingRevisionId);
+        $preview = $this->previewDocument($viewingRevision?->attributesToArray() ?? $this->data);
         $content = $preview->type == DocumentType::Markdown
             ? $markdownService->parse($preview->content)->content
             : $preview->content;
@@ -167,6 +242,7 @@ class DocumentEditPage extends Component implements HasSchemas
         return view('livewire.dashboard.admin.pages.document-edit-page', [
             'preview' => $preview,
             'previewContent' => $content,
+            'viewingRevision' => $viewingRevision,
         ]);
     }
 }
