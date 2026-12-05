@@ -90,6 +90,7 @@ class Add extends Component implements HasActions, HasSchemas
 
         $this->checks = [];
         $this->fileLicense = null;
+        $this->authorUnlocked = false;
         $this->form->fill();
     }
 

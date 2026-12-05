@@ -82,6 +82,7 @@ class Show extends Component implements HasActions, HasSchemas
             ->fillForm(function (OmrModel $record, ModelFile $file): array {
                 $this->checks = [];
                 $this->fileLicense = $this->storedFileLicense($record);
+                $this->authorUnlocked = false;
                 $contents = $file->contents($record);
 
                 return [

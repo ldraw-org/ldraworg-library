@@ -10,6 +10,7 @@ use App\Models\Omr\Theme;
 use App\Models\Part\Part;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\TextInput;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -300,6 +301,30 @@ it('asks for the license of a new author when the file has none an OMR model may
             '0 Author: New Person [newbie]',
             License::CC0->ldrawString(),
         );
+});
+
+it('locks the author fields for a library user until the author is changed', function () {
+    $other = User::factory()->create(['name' => 'OtherMaker', 'realname' => 'Other Maker']);
+
+    Livewire::test(Add::class)
+        ->fillForm(['modelfile' => compliantOmrModelFile()])
+        ->assertFormFieldReadOnly('author_name')
+        ->assertFormFieldReadOnly('author_username')
+        ->callAction(TestAction::make('changeAuthor')->schemaComponent('authorActions'))
+        ->assertSchemaStateSet(['author_name' => null, 'author_username' => null])
+        ->assertFormFieldExists('author_name', fn (TextInput $field): bool => ! $field->isReadOnly())
+        ->assertFormFieldExists('author_username', fn (TextInput $field): bool => ! $field->isReadOnly())
+        ->fillForm(['author_username' => 'OtherMaker'])
+        ->assertSchemaStateSet(['author_name' => 'Other Maker'])
+        ->assertFormFieldReadOnly('author_username');
+});
+
+it('leaves the author fields editable for an author who is not a library user', function () {
+    Livewire::test(Add::class)
+        ->fillForm(['modelfile' => compliantOmrModelFile('New Person [newbie]')])
+        ->assertFormFieldExists('author_name', fn (TextInput $field): bool => ! $field->isReadOnly())
+        ->assertFormFieldExists('author_username', fn (TextInput $field): bool => ! $field->isReadOnly())
+        ->assertSchemaComponentHidden('authorActions', 'form');
 });
 
 it('rejects a new author with the real name of a library user', function () {

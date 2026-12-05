@@ -11,6 +11,7 @@ use App\Services\Omr\OmrModel\CompliantFileMaker;
 use App\Services\Omr\OmrModel\ModelFile;
 use App\Services\Omr\OmrModel\UploadChecker;
 use Closure;
+use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
@@ -19,6 +20,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\Select;
+use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
@@ -47,6 +49,11 @@ trait HasOmrModelFormFields
     public ?License $fileLicense = null;
 
     /**
+     * Whether the author fields were unlocked to change an author who is a library user.
+     */
+    public bool $authorUnlocked = false;
+
+    /**
      * The model file upload, which checks the file and fills in what it can from it, as the part submit form does on upload.
      * A file replacing an existing model's file is optional and does not change the model's set.
      */
@@ -70,18 +77,21 @@ trait HasOmrModelFormFields
     }
 
     /**
-     * The author, as on the make compliant page, by real name and username. An author who is not a
+     * The author, as on the make compliant page, by real name and username. The fields are read only
+     * for an author who is a library user until Change author clears them. An author who is not a
      * library user is added as one, with an optional email and, when the file does not give one, a
      * license limited to those an OMR model may have.
      *
-     * @return list<Grid|Select>
+     * @return list<Grid|Select|Actions>
      */
     protected function modelAuthorFields(): array
     {
         $isNewAuthor = fn (Get $get): bool => filled($get('author_username')) && ! User::where('name', $get('author_username'))->exists();
+        $isLocked = fn (Get $get): bool => ! $this->authorUnlocked && filled($get('author_username')) && ! $isNewAuthor($get);
 
         $fields = OmrAuthorFields::make(
             OmrAuthorFields::name()
+                ->readOnly($isLocked)
                 ->rules([
                     fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get, $isNewAuthor) {
                         if ($isNewAuthor($get) && User::where('realname', $value)->exists()) {
@@ -90,7 +100,15 @@ trait HasOmrModelFormFields
                     },
                 ]),
             OmrAuthorFields::username()
+                ->readOnly($isLocked)
                 ->live(onBlur: true)
+                ->afterStateUpdated(function (?string $state, Set $set): void {
+                    $user = User::firstWhere('name', $state);
+                    if (! is_null($user)) {
+                        $set('author_name', $user->realname);
+                        $this->authorUnlocked = false;
+                    }
+                })
                 ->rules([
                     fn (Get $get): Closure => function (string $attribute, $value, Closure $fail) use ($get, $isNewAuthor) {
                         if ($isNewAuthor($get) && blank($get('author_email')) && User::where('email', "{$value}@ldraw.org")->exists()) {
@@ -111,6 +129,18 @@ trait HasOmrModelFormFields
 
         return [
             $fields,
+            Actions::make([
+                Action::make('changeAuthor')
+                    ->label('Change author')
+                    ->link()
+                    ->action(function (Set $set): void {
+                        $this->authorUnlocked = true;
+                        $set('author_name', null);
+                        $set('author_username', null);
+                    }),
+            ])
+                ->key('authorActions')
+                ->visible($isLocked),
             OmrAuthorFields::license()
                 ->helperText('The author is not a library user and the file is not under a license OMR models may have')
                 ->visible(fn (Get $get): bool => $isNewAuthor($get) && is_null($this->fileLicense)),
@@ -220,6 +250,7 @@ trait HasOmrModelFormFields
     protected function checkModelFile(?TemporaryUploadedFile $file, Get $get, Set $set, ?OmrModel $replacing): void
     {
         $this->checks = [];
+        $this->authorUnlocked = false;
         $this->fileLicense = $this->storedFileLicense($replacing);
         if (is_null($file)) {
             return;
