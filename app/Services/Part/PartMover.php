@@ -218,9 +218,9 @@ class PartMover
                 $oldHeader = $p->header;
                 $oldBody = $p->body->body;
                 if ($p->category === PartCategory::Moved) {
-                    $newDescription = preg_replace(
+                    $newDescription = preg_replace_callback(
                         "/(?<=~Moved to\s){$quotedOldBase}\b/",
-                        $newBase,
+                        fn (): string => $newBase,
                         $p->description
                     );
                     if ($newDescription !== null && $newDescription !== $p->description) {
@@ -229,9 +229,10 @@ class PartMover
                         $p->save();
                     }
                 }
-                $newBody = preg_replace(
+                // A callback inserts the name literally: as a replacement string, "s\973.dat" would read \97 as a backreference
+                $newBody = preg_replace_callback(
                     "/(?<=\s){$quotedOldMetaName}(?=\s|$)/m",
-                    $newMetaName,
+                    fn (): string => $newMetaName,
                     $p->body->body
                 );
                 if ($newBody !== null && $newBody !== $p->body->body) {

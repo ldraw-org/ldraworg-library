@@ -33,6 +33,19 @@ it('updates the description and header of the moved part that points at a rename
         ->body->body->toContain('5678.dat');
 });
 
+it('writes the new subpart name literally in the parent when it starts with digits', function () {
+    Queue::fake();
+    $target = Part::factory()->unofficial()->create(['filename' => 'parts/s/73pgts01.dat', 'type' => PartType::Subpart]);
+    $parent = Part::factory()->unofficial()->withBody('1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\73pgts01.dat')->create([
+        'filename' => 'parts/73pgt.dat', 'type' => PartType::Part, 'category' => PartCategory::Brick,
+    ]);
+    app(SyncSubparts::class)->loadSubparts($parent, true);
+
+    app(PartMover::class)->moveUnofficialPart($target, newName: '973pgts01.dat');
+
+    expect($parent->fresh()->body->body)->toBe('1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\973pgts01.dat');
+});
+
 it('adds the parents whose references were renamed to the unofficial zip', function () {
     Queue::fake();
     $target = brick('parts/1234.dat', official: false);
