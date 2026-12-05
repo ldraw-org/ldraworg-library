@@ -429,7 +429,6 @@ class CompliantFileMaker
     protected function modelFile(array $lines, string $newName, string $setNumber, array $details): array
     {
         $body = array_slice($lines, 1);
-        $model = false;
         $keywords = [];
         $history = [];
 
@@ -442,9 +441,7 @@ class CompliantFileMaker
             }
             $start = $line === '' && $index === $start ? $index + 1 : $start;
 
-            if (preg_match('~^0 !LDRAW_ORG (.*)$~i', $line, $match)) {
-                $model = trim($match[1]) === 'Model';
-            } elseif (preg_match('~^0 !KEYWORDS ~', $line)) {
+            if (preg_match('~^0 !KEYWORDS ~', $line)) {
                 $keywords[] = $line;
             } elseif (preg_match('~^0 !HISTORY ~', $line)) {
                 $history[] = $line;
@@ -459,7 +456,7 @@ class CompliantFileMaker
             '0 ' . Str::chopStart(Str::chopEnd($newName, '.ldr'), "{$setNumber} - "),
             "0 Name: {$newName}",
             "0 Author: {$details['author']}",
-            '0 !LDRAW_ORG ' . ($model ? 'Model' : 'Unofficial_Model'),
+            '0 !LDRAW_ORG Unofficial_Model',
             $details['license']->ldrawString(),
         ];
         $meta = [...($theme === '' ? [] : ["0 !THEME {$theme}"]), ...$keywords];
