@@ -55,3 +55,15 @@ it('downloads the model under its OMR filename', function () {
         ->callAction(TestAction::make('downloadModel')->arguments(['model' => $this->altModel->id]))
         ->assertFileDownloaded('6399 - Airport Shuttle - Plane B.mpd', '0 Plane B');
 });
+
+it('ignores download and view requests for a model of another set', function () {
+    $otherSet = Set::create(['number' => '6400-1', 'name' => 'Other Set', 'year' => 1990, 'rb_url' => '', 'theme_id' => 1]);
+    $otherModel = $this->mainModel->replicate()->fill(['set_id' => $otherSet->id]);
+    $otherModel->save();
+
+    Livewire::test(Show::class, ['set' => $this->set])
+        ->call('mountAction', 'downloadModel', ['model' => $otherModel->id])
+        ->assertNoFileDownloaded()
+        ->call('mountAction', 'viewModel', ['model' => $otherModel->id])
+        ->assertNotDispatched('ldbi-render-model');
+});

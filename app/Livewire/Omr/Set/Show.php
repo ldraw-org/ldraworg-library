@@ -59,6 +59,7 @@ class Show extends Component implements HasActions, HasSchemas
             ->label('Download')
             ->color('blue')
             ->record(fn (array $arguments): ?OmrModel => $this->set->models->find($arguments['model'] ?? null))
+            ->visible(fn (?OmrModel $record): bool => !is_null($record))
             ->action(fn (OmrModel $record, ModelFile $file, CompliantFileMaker $maker): StreamedResponse => response()->streamDownload(
                 function () use ($record, $file): void {
                     echo $file->contents($record);
@@ -74,6 +75,7 @@ class Show extends Component implements HasActions, HasSchemas
             ->label('3D View')
             ->color('primary')
             ->record(fn (array $arguments): ?OmrModel => $this->set->models->find($arguments['model'] ?? null))
+            ->visible(fn (?OmrModel $record): bool => !is_null($record))
             ->action(fn (OmrModel $record) => $this->openModal($record->id));
     }
 
