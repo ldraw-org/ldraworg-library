@@ -7,6 +7,7 @@ use App\Models\Part\Part;
 use App\Models\Part\PartRelease;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
@@ -176,6 +177,23 @@ describe('document routes', function () {
 
         $this->get(route('documentation.show', [$other->category, $document]))->assertOk()->assertSee('Second body')->assertDontSee('First body');
         $this->get(route('documentation.show', [DocumentCategory::factory()->create(), $document]))->assertNotFound();
+    });
+
+    test('index query count does not grow with the number of categories', function () {
+        $countIndexQueries = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->get(route('documentation.index'))->assertOk();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        Document::factory()->count(2)->create(['published' => true]);
+        $fewCategories = $countIndexQueries();
+
+        Document::factory()->count(5)->create(['published' => true]);
+
+        expect($countIndexQueries())->toBe($fewCategories);
     });
 
     test('index hides restricted document titles from users who cannot view them', function () {

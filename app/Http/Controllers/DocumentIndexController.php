@@ -9,7 +9,7 @@ class DocumentIndexController extends Controller
 {
     public function __invoke(): View
     {
-        $categories = DocumentCategory::with('documents')->has('published_documents')->ordered()->get();
+        $categories = DocumentCategory::with('published_documents')->has('published_documents')->ordered()->get();
 
         return view('documents.index', compact('categories'));
     }

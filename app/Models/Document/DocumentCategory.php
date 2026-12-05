@@ -26,12 +26,14 @@ class DocumentCategory extends Model
 
     public function documents(): HasMany
     {
-        return $this->HasMany(Document::class, 'document_category_id', 'id');
+        return $this->hasMany(Document::class, 'document_category_id', 'id')
+            ->without('category')
+            ->chaperone('category');
     }
 
     public function published_documents(): HasMany
     {
-        return $this->HasMany(Document::class, 'document_category_id', 'id')->where('published', true);
+        return $this->documents()->where('published', true);
     }
 
 }
