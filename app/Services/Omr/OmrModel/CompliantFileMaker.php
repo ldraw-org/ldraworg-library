@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Services\Omr\Set\Writer as SetWriter;
 use App\Services\Parser\ImprovedParser;
 use App\Services\Parser\ParsedPartCollection;
+use App\Services\Part\GenerateHeader;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -33,6 +35,11 @@ class CompliantFileMaker
      * The licenses an OMR model may be under.
      */
     public const LICENSES = [License::CC_BY_4, License::CC0];
+
+    /**
+     * A header line giving the file's LDraw.org status, after its spaces are made single.
+     */
+    protected const STATUS_LINE = '~^0 (?:!?LDRAW_ORG\b|Un-?official Model\b|Official Model\b)~i';
 
     /**
      * Header metas replaced or carried over into the new header. The first line of a file is also
@@ -420,7 +427,7 @@ class CompliantFileMaker
 
     /**
      * A model file with the standard OMR header in place of its old one, under the given author and
-     * license. Keywords, history and "Model" status are kept.
+     * license. Keywords and history are kept.
      *
      * @param list<string> $lines The file's lines, starting with its 0 FILE line
      * @param Details $details
@@ -428,9 +435,136 @@ class CompliantFileMaker
      */
     protected function modelFile(array $lines, string $newName, string $setNumber, array $details): array
     {
+        [$header, $body] = $this->splitHeader($lines);
+        $theme = trim($details['theme'] ?? '');
+
+        return $this->joinHeader(
+            [
+                "0 FILE {$newName}",
+                '0 ' . Str::chopStart(Str::chopEnd($newName, '.ldr'), "{$setNumber} - "),
+                "0 Name: {$newName}",
+                "0 Author: {$details['author']}",
+                '0 !LDRAW_ORG Unofficial_Model',
+                $details['license']->ldrawString(),
+            ],
+            [...($theme === '' ? [] : ["0 !THEME {$theme}"]), ...preg_grep('~^0 !KEYWORDS ~', $header)],
+            array_values(preg_grep('~^0 !HISTORY ~', $header)),
+            $body,
+        );
+    }
+
+    /**
+     * The keywords and history of the main model, the first model file, with history as edit form rows.
+     *
+     * @return array{keywords: list<string>, history: list<array{date: string, author: string, comment: string}>}
+     */
+    public function mainModelHeader(string $contents, string $filename): array
+    {
+        $main = collect($this->splitFiles($contents, $filename))->firstWhere('kind', 'model');
+        $parsed = new ParsedPartCollection(implode("\n", $main['lines'] ?? []));
+
+        return [
+            'keywords' => $parsed->keywords() ?? [],
+            'history' => collect($parsed->history() ?? [])
+                ->map(fn (array $history): array => [
+                    'date' => $history['date'],
+                    'author' => is_null($history['username']) ? "{{$history['realname']}}" : "[{$history['username']}]",
+                    'comment' => $history['comment'],
+                ])
+                ->all(),
+        ];
+    }
+
+    /**
+     * The file as the repository keeps it: every model file has the Model status, and the main model,
+     * the first model file, has the given keywords and history in place of its own. Parts and data
+     * files are unchanged.
+     *
+     * @param iterable<string> $keywords
+     * @param iterable<array{date: mixed, author: string, comment: string}> $history
+     */
+    public function repositoryFile(string $contents, string $filename, iterable $keywords, iterable $history): string
+    {
+        $output = [];
+        $isMain = true;
+        foreach ($this->splitFiles($contents, $filename) as $file) {
+            if ($file['kind'] === 'model') {
+                $file['lines'] = $this->repositoryModelFile(
+                    $file['lines'],
+                    $isMain ? GenerateHeader::keywordLines($keywords) : null,
+                    $isMain ? $this->historyLines($history) : null,
+                );
+                $isMain = false;
+            }
+            $output[] = implode("\n", $file['lines']);
+        }
+
+        return ImprovedParser::dosLineEndings(implode("\n\n", $output) . "\n");
+    }
+
+    /**
+     * A model file with the Model status, which replaces its status line or follows its name and
+     * author when it has none. Keywords and history are replaced when given.
+     *
+     * @param list<string> $lines The file's lines, starting with its 0 FILE line
+     * @param ?list<string> $keywords
+     * @param ?list<string> $history
+     * @return list<string>
+     */
+    protected function repositoryModelFile(array $lines, ?array $keywords, ?array $history): array
+    {
+        [$header, $body] = $this->splitHeader($lines);
+        $top = [$lines[0]];
+        $hasStatus = false;
+        foreach ($header as $line) {
+            if (preg_match(self::STATUS_LINE, $line)) {
+                if (! $hasStatus) {
+                    $top[] = '0 !LDRAW_ORG Model';
+                }
+                $hasStatus = true;
+            } elseif (! preg_match('~^0 !(?:THEME|KEYWORDS|HISTORY) ~', $line)) {
+                $top[] = $line;
+            }
+        }
+        if (! $hasStatus) {
+            $after = array_key_last(preg_grep('~^0 (?:Name|Author):~i', $top))
+                ?? (isset($top[1]) && $this->isDescription($top[1]) ? 1 : 0);
+            array_splice($top, $after + 1, 0, ['0 !LDRAW_ORG Model']);
+        }
+
+        return $this->joinHeader(
+            $top,
+            [...preg_grep('~^0 !THEME ~', $header), ...($keywords ?? preg_grep('~^0 !KEYWORDS ~', $header))],
+            $history ?? array_values(preg_grep('~^0 !HISTORY ~', $header)),
+            $body,
+        );
+    }
+
+    /**
+     * !HISTORY lines for the history edit form rows.
+     *
+     * @param iterable<array{date: mixed, author: string, comment: string}> $history
+     * @return list<string>
+     */
+    protected function historyLines(iterable $history): array
+    {
+        return collect($history)
+            ->map(fn (array $row): string => '0 !HISTORY ' . Carbon::parse($row['date'])->toDateString() . " {$row['author']} " . Str::squish($row['comment']))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * A file's header, as its lines that are not blank with single spaces, and its body without
+     * leading blank lines.
+     *
+     * @param list<string> $lines The file's lines, starting with its 0 FILE line
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    protected function splitHeader(array $lines): array
+    {
         $body = array_slice($lines, 1);
-        $keywords = [];
-        $history = [];
+        $header = [];
 
         $start = 0;
         foreach ($body as $index => $line) {
@@ -441,29 +575,10 @@ class CompliantFileMaker
             }
             $start = $line === '' && $index === $start ? $index + 1 : $start;
 
-            if (preg_match('~^0 !KEYWORDS ~', $line)) {
-                $keywords[] = $line;
-            } elseif (preg_match('~^0 !HISTORY ~', $line)) {
-                $history[] = $line;
+            if ($line !== '') {
+                $header[] = $line;
             }
             unset($body[$index]);
-        }
-
-        $theme = trim($details['theme'] ?? '');
-
-        $header = [
-            "0 FILE {$newName}",
-            '0 ' . Str::chopStart(Str::chopEnd($newName, '.ldr'), "{$setNumber} - "),
-            "0 Name: {$newName}",
-            "0 Author: {$details['author']}",
-            '0 !LDRAW_ORG Unofficial_Model',
-            $details['license']->ldrawString(),
-        ];
-        $meta = [...($theme === '' ? [] : ["0 !THEME {$theme}"]), ...$keywords];
-        foreach ([$meta, $history] as $section) {
-            if ($section !== []) {
-                $header = [...$header, '', ...$section];
-            }
         }
 
         $body = array_values($body);
@@ -471,7 +586,28 @@ class CompliantFileMaker
             array_shift($body);
         }
 
-        return $body === [] ? $header : [...$header, '', ...$body];
+        return [$header, $body];
+    }
+
+    /**
+     * The header's top lines, then its meta lines, history and body, each section after a blank line.
+     *
+     * @param list<string> $top
+     * @param array<string> $meta
+     * @param list<string> $history
+     * @param list<string> $body
+     * @return list<string>
+     */
+    protected function joinHeader(array $top, array $meta, array $history, array $body): array
+    {
+        $lines = $top;
+        foreach ([array_values($meta), $history, $body] as $section) {
+            if ($section !== []) {
+                $lines = [...$lines, '', ...$section];
+            }
+        }
+
+        return $lines;
     }
 
     /**

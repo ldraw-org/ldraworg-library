@@ -88,21 +88,26 @@ class GenerateHeader
 
     protected function getKeywordLines(Collection $keywords): string
     {
-        if ($keywords->isEmpty()) {
-            return '';
-        }
+        return implode("\n", self::keywordLines($keywords->pluck('keyword')->all()));
+    }
 
+    /**
+     * !KEYWORDS lines for the keywords, each line at most 80 characters unless a keyword is longer.
+     *
+     * @param iterable<string> $keywords
+     * @return list<string>
+     */
+    public static function keywordLines(iterable $keywords): array
+    {
         $lines = [];
         $currentLineContent = '';
         $prefix = '0 !KEYWORDS ';
 
-        foreach ($keywords as $keyword) {
-            $word = $keyword->keyword;
-
+        foreach ($keywords as $word) {
             $separator = ($currentLineContent === '') ? '' : ', ';
             $potentialContent = $currentLineContent . $separator . $word;
 
-            if (Str::length($prefix . $potentialContent) > 80) {
+            if ($currentLineContent !== '' && Str::length($prefix . $potentialContent) > 80) {
                 $lines[] = $prefix . $currentLineContent;
                 $currentLineContent = $word;
             } else {
@@ -114,7 +119,7 @@ class GenerateHeader
             $lines[] = $prefix . $currentLineContent;
         }
 
-        return implode("\n", $lines);
+        return $lines;
     }
 
     protected function getHistoryLines(Collection $history): string

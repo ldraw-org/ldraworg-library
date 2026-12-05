@@ -126,6 +126,159 @@ it('adds the uploaded model to the set', function () {
     Queue::assertPushed(GenerateOmrModelImage::class);
 });
 
+/**
+ * A compliant model with a submodel, an embedded part, keywords and history in the main model.
+ */
+function compliantOmrModelFile(): UploadedFile
+{
+    $text = implode("\r\n", [
+        '0 FILE 6399 - Airport Shuttle.ldr',
+        '0 Airport Shuttle',
+        '0 Name: 6399 - Airport Shuttle.ldr',
+        '0 Author: Model Maker [ModelMaker]',
+        '0 !LDRAW_ORG Unofficial_Model',
+        '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
+        '',
+        '0 !THEME Town',
+        '0 !KEYWORDS monorail, airport',
+        '',
+        '0 !HISTORY 2020-01-02 [ModelMaker] Built',
+        '0 !HISTORY 2021-03-04 {Old Author} Fixed colours',
+        '',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 6399 - cabin.ldr',
+        '',
+        '0 FILE 6399 - cabin.ldr',
+        '0 Cabin',
+        '0 Name: 6399 - cabin.ldr',
+        '0 Author: Model Maker [ModelMaker]',
+        '0 !LDRAW_ORG Unofficial_Model',
+        '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
+        '',
+        '0 !KEYWORDS cabin',
+        '',
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 6399 - 99999.dat',
+        '',
+        '0 FILE 6399 - 99999.dat',
+        '0 Brick 1 x 1 x 9',
+        '0 Name: 6399 - 99999.dat',
+        '0 Author: Part Maker [PartMaker]',
+        '0 !LDRAW_ORG Unofficial_Part',
+        '',
+        '0 !HISTORY 2022-05-06 [PartMaker] Made',
+        '',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
+    ]) . "\r\n";
+
+    return UploadedFile::fake()->createWithContent('6399-1 - Airport Shuttle.mpd', $text);
+}
+
+it('fills the keywords and history from the main model', function () {
+    Livewire::test(Add::class)
+        ->fillForm(['modelfile' => compliantOmrModelFile()])
+        ->assertSchemaStateSet([
+            'keywords' => 'monorail, airport',
+            'history' => [
+                ['date' => '2020-01-02', 'author' => '[ModelMaker]', 'comment' => 'Built'],
+                ['date' => '2021-03-04', 'author' => '{Old Author}', 'comment' => 'Fixed colours'],
+            ],
+        ]);
+});
+
+it('stores the model files as Model with the edited main model keywords and history', function () {
+    Queue::fake([GenerateOmrModelImage::class]);
+    Storage::fake(config('media-library.disk_name'));
+
+    Livewire::test(Add::class)
+        ->fillForm(['modelfile' => compliantOmrModelFile()])
+        ->fillForm([
+            'keywords' => "monorail, airport\nshuttle",
+            'history' => [
+                ['date' => '2020-01-02', 'author' => '[ModelMaker]', 'comment' => 'Built'],
+                ['date' => '2026-12-01', 'author' => '{New Author}', 'comment' => 'Added  doors'],
+            ],
+        ])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $media = OmrModel::sole()->getFirstMedia('file');
+    expect(Storage::disk($media->disk)->get($media->getPathRelativeToRoot()))->toBe(implode("\r\n", [
+        '0 FILE 6399 - Airport Shuttle.ldr',
+        '0 Airport Shuttle',
+        '0 Name: 6399 - Airport Shuttle.ldr',
+        '0 Author: Model Maker [ModelMaker]',
+        '0 !LDRAW_ORG Model',
+        '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
+        '',
+        '0 !THEME Town',
+        '0 !KEYWORDS monorail, airport, shuttle',
+        '',
+        '0 !HISTORY 2020-01-02 [ModelMaker] Built',
+        '0 !HISTORY 2026-12-01 {New Author} Added doors',
+        '',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 6399 - cabin.ldr',
+        '',
+        '0 FILE 6399 - cabin.ldr',
+        '0 Cabin',
+        '0 Name: 6399 - cabin.ldr',
+        '0 Author: Model Maker [ModelMaker]',
+        '0 !LDRAW_ORG Model',
+        '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
+        '',
+        '0 !KEYWORDS cabin',
+        '',
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 6399 - 99999.dat',
+        '',
+        '0 FILE 6399 - 99999.dat',
+        '0 Brick 1 x 1 x 9',
+        '0 Name: 6399 - 99999.dat',
+        '0 Author: Part Maker [PartMaker]',
+        '0 !LDRAW_ORG Unofficial_Part',
+        '',
+        '0 !HISTORY 2022-05-06 [PartMaker] Made',
+        '',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
+    ]) . "\r\n");
+});
+
+it('adds the Model status after the author of model files without one', function () {
+    Queue::fake([GenerateOmrModelImage::class]);
+    Storage::fake(config('media-library.disk_name'));
+
+    Livewire::test(Add::class)
+        ->fillForm(['modelfile' => omrModelFile()])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $media = OmrModel::sole()->getFirstMedia('file');
+    expect(Storage::disk($media->disk)->get($media->getPathRelativeToRoot()))->toBe(implode("\r\n", [
+        '0 FILE 6399-1 - Airport Shuttle.mpd',
+        '0 Airport Shuttle',
+        '0 Name: 6399-1 - Airport Shuttle.mpd',
+        '0 Author: Model Maker [ModelMaker]',
+        '0 !LDRAW_ORG Model',
+        '',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 cabin.ldr',
+        '',
+        '0 FILE cabin.ldr',
+        '0 !LDRAW_ORG Model',
+        '',
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 99999.dat',
+    ]) . "\r\n");
+});
+
+it('rejects a history author that is not a username or real name', function () {
+    Livewire::test(Add::class)
+        ->fillForm(['modelfile' => omrModelFile()])
+        ->fillForm(['history' => [['date' => '2026-12-01', 'author' => 'Model Maker', 'comment' => 'Built']]])
+        ->call('create')
+        ->assertHasFormErrors(['history.0.author' => 'regex']);
+
+    expect(OmrModel::count())->toBe(0);
+});
+
 it('searches sets by number or name and labels them with both', function () {
     Set::create(['number' => '6400-1', 'name' => 'Rescue Helicopter', 'year' => 1990, 'rb_url' => '', 'theme_id' => 1]);
     $setField = Livewire::test(Add::class)->instance()->form->getComponent('set_id');
