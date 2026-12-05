@@ -15,17 +15,19 @@ class Updater
 
     /**
      * Updates a model's details and, when new file contents are given, replaces its file and image.
+     * Either file gets the Model status on every model file and the given keywords and history on the
+     * main model.
      *
-     * @param array{alt_model?: bool, alt_model_name?: ?string, missing_parts?: bool, missing_patterns?: bool, missing_stickers?: bool, notes?: ?string} $data
+     * @param array{alt_model?: bool, alt_model_name?: ?string, missing_parts?: bool, missing_patterns?: bool, missing_stickers?: bool, notes?: ?string, keywords?: ?string, history?: list<array{date: mixed, author: string, comment: string}>} $data
      */
-    public function update(OmrModel $model, User $author, array $data = [], ?string $contents = null): OmrModel
+    public function update(OmrModel $model, User $author, array $data = [], ?string $contents = null, ?string $filename = null): OmrModel
     {
         $model->update($this->details->attributes($author, $data, $model));
 
         if (is_null($contents)) {
-            $this->file->syncFilename($model);
+            $this->file->updateHeader($model, $data);
         } else {
-            $this->file->store($model, $contents);
+            $this->file->store($model, $this->file->withHeader($contents, $filename ?? $model->filename(), $data));
         }
 
         return $model;

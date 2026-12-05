@@ -8,6 +8,7 @@ use App\Filament\Traits\HasOmrModelFormFields;
 use App\Models\Omr\OmrModel;
 use App\Models\Omr\Set;
 use App\Models\User;
+use App\Services\Omr\OmrModel\ModelFile;
 use App\Services\Omr\OmrModel\Updater;
 use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
@@ -80,8 +81,9 @@ class Show extends Component implements HasActions, HasSchemas
             ->visible(fn (?OmrModel $record): bool => !is_null($record) && (Auth::user()?->can('update', $record) ?? false))
             ->modalHeading(fn (OmrModel $record): string => "Edit {$record->filename()}")
             ->modalSubmitActionLabel('Save')
-            ->fillForm(function (OmrModel $record): array {
+            ->fillForm(function (OmrModel $record, ModelFile $file): array {
                 $this->checks = [];
+                $contents = $file->contents($record);
 
                 return [
                     'user_id' => $record->user_id,
@@ -91,6 +93,7 @@ class Show extends Component implements HasActions, HasSchemas
                     'missing_patterns' => $record->missing_patterns,
                     'missing_stickers' => $record->missing_stickers,
                     'notes' => $record->notes['notes'] ?? null,
+                    ...(is_null($contents) ? [] : $this->mainModelHeaderState($contents, $record->filename())),
                 ];
             })
             ->schema(fn (OmrModel $record): array => [
@@ -99,13 +102,14 @@ class Show extends Component implements HasActions, HasSchemas
                 AuthorSelect::make()
                     ->required(),
                 ...$this->modelDetailFields($record),
+                ...$this->modelHeaderFields(),
             ])
             ->action(function (array $data, OmrModel $record, Updater $updater): void {
                 $this->authorize('update', $record);
 
                 /** @var ?TemporaryUploadedFile $file */
                 $file = $this->uploadedFile($data['modelfile'] ?? null);
-                $updater->update($record, User::findOrFail($data['user_id']), $data, $file?->get());
+                $updater->update($record, User::findOrFail($data['user_id']), $data, $file?->get(), $file?->getClientOriginalName());
 
                 $this->checks = [];
                 $this->model_id = null;

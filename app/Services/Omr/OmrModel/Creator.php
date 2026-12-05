@@ -5,14 +5,12 @@ namespace App\Services\Omr\OmrModel;
 use App\Models\Omr\OmrModel;
 use App\Models\Omr\Set;
 use App\Models\User;
-use App\Services\Part\HeaderEdit;
 
 class Creator
 {
     public function __construct(
         protected ModelDetails $details,
         protected ModelFile $file,
-        protected CompliantFileMaker $maker,
     ) {
     }
 
@@ -29,12 +27,7 @@ class Creator
             'approved' => true,
             ...$this->details->attributes($author, $data),
         ]);
-        $this->file->store($model, $this->maker->repositoryFile(
-            $contents,
-            $filename,
-            HeaderEdit::parseKeywordInput($data['keywords'] ?? null),
-            $data['history'] ?? [],
-        ));
+        $this->file->store($model, $this->file->withHeader($contents, $filename, $data));
 
         return $model;
     }

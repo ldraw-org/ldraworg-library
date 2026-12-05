@@ -53,6 +53,16 @@ function editModel(OmrModel $model): TestAction
     return TestAction::make('editModel')->arguments(['model' => $model->id]);
 }
 
+/**
+ * The contents of the model's stored file.
+ */
+function storedOmrFile(OmrModel $model): string
+{
+    $media = $model->refresh()->getFirstMedia('file');
+
+    return Storage::disk($media->disk)->get($media->getPathRelativeToRoot());
+}
+
 it('hides the edit button from users who cannot edit OMR models', function () {
     $this->actingAs(User::factory()->create());
 
@@ -133,7 +143,7 @@ it('replaces the model file and checks it against the model set', function () {
 
     $file = $this->model->refresh()->getFirstMedia('file');
     expect($file->file_name)->toBe('6399-1.mpd')
-        ->and(file_get_contents($file->getPath()))->toContain('3001.dat')
+        ->and(file_get_contents($file->getPath()))->toContain('3001.dat', '0 !LDRAW_ORG Model')
         ->and($this->model->missing_parts)->toBeTrue();
     Queue::assertPushed(GenerateOmrModelImage::class);
 });
@@ -146,4 +156,66 @@ it('rejects a replacement file that is not an LDraw model', function () {
         ->assertHasFormErrors(['modelfile' => 'The model file has errors']);
 
     expect(file_get_contents($this->model->refresh()->getFirstMedia('file')->getPath()))->toBe('0 Original');
+});
+
+it('fills the keywords and history from the main model of the stored file', function () {
+    $this->model->clearMediaCollection('file');
+    $this->model->addMedia(compliantOmrModelFile())->usingFilename('6399-1.mpd')->toMediaCollection('file');
+
+    Livewire::test(Show::class, ['set' => $this->set])
+        ->mountAction(editModel($this->model))
+        ->assertActionDataSet(function (array $state): bool {
+            expect($state['keywords'])->toBe('monorail, airport')
+                ->and(array_values($state['history']))->toBe([
+                    ['date' => '2020-01-02', 'author' => '[ModelMaker]', 'comment' => 'Built'],
+                    ['date' => '2021-03-04', 'author' => '{Old Author}', 'comment' => 'Fixed colours'],
+                ]);
+
+            return true;
+        });
+});
+
+it('writes the edited keywords and history and the Model status into the stored file without a new image', function () {
+    $this->model->clearMediaCollection('file');
+    $this->model->addMedia(compliantOmrModelFile())->usingFilename('6399-1.mpd')->toMediaCollection('file');
+
+    Livewire::test(Show::class, ['set' => $this->set])
+        ->mountAction(editModel($this->model))
+        ->setActionData([
+            'keywords' => 'shuttle',
+            'history' => [['date' => '2026-12-01', 'author' => '{New Author}', 'comment' => 'Added doors']],
+        ])
+        ->callMountedAction()
+        ->assertNotified('Model updated');
+
+    expect(storedOmrFile($this->model))->toStartWith(implode("\r\n", [
+        '0 FILE 6399 - Airport Shuttle.ldr',
+        '0 Airport Shuttle',
+        '0 Name: 6399 - Airport Shuttle.ldr',
+        '0 Author: Model Maker [ModelMaker]',
+        '0 !LDRAW_ORG Model',
+        '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
+        '',
+        '0 !THEME Town',
+        '0 !KEYWORDS shuttle',
+        '',
+        '0 !HISTORY 2026-12-01 {New Author} Added doors',
+        '',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 6399 - cabin.ldr',
+        '',
+        '0 FILE 6399 - cabin.ldr',
+        '0 Cabin',
+        '0 Name: 6399 - cabin.ldr',
+        '0 Author: Model Maker [ModelMaker]',
+        '0 !LDRAW_ORG Model',
+    ]))
+        ->toContain("0 !LDRAW_ORG Unofficial_Part\r\n");
+    Queue::assertNotPushed(GenerateOmrModelImage::class);
+});
+
+it('fills the keywords and history from a replacement file', function () {
+    Livewire::test(Show::class, ['set' => $this->set])
+        ->mountAction(editModel($this->model))
+        ->setActionData(['modelfile' => compliantOmrModelFile()])
+        ->assertActionDataSet(['keywords' => 'monorail, airport']);
 });

@@ -126,53 +126,6 @@ it('adds the uploaded model to the set', function () {
     Queue::assertPushed(GenerateOmrModelImage::class);
 });
 
-/**
- * A compliant model with a submodel, an embedded part, keywords and history in the main model.
- */
-function compliantOmrModelFile(): UploadedFile
-{
-    $text = implode("\r\n", [
-        '0 FILE 6399 - Airport Shuttle.ldr',
-        '0 Airport Shuttle',
-        '0 Name: 6399 - Airport Shuttle.ldr',
-        '0 Author: Model Maker [ModelMaker]',
-        '0 !LDRAW_ORG Unofficial_Model',
-        '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
-        '',
-        '0 !THEME Town',
-        '0 !KEYWORDS monorail, airport',
-        '',
-        '0 !HISTORY 2020-01-02 [ModelMaker] Built',
-        '0 !HISTORY 2021-03-04 {Old Author} Fixed colours',
-        '',
-        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 6399 - cabin.ldr',
-        '',
-        '0 FILE 6399 - cabin.ldr',
-        '0 Cabin',
-        '0 Name: 6399 - cabin.ldr',
-        '0 Author: Model Maker [ModelMaker]',
-        '0 !LDRAW_ORG Unofficial_Model',
-        '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
-        '',
-        '0 !KEYWORDS cabin',
-        '',
-        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
-        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 6399 - 99999.dat',
-        '',
-        '0 FILE 6399 - 99999.dat',
-        '0 Brick 1 x 1 x 9',
-        '0 Name: 6399 - 99999.dat',
-        '0 Author: Part Maker [PartMaker]',
-        '0 !LDRAW_ORG Unofficial_Part',
-        '',
-        '0 !HISTORY 2022-05-06 [PartMaker] Made',
-        '',
-        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
-    ]) . "\r\n";
-
-    return UploadedFile::fake()->createWithContent('6399-1 - Airport Shuttle.mpd', $text);
-}
-
 it('fills the keywords and history from the main model', function () {
     Livewire::test(Add::class)
         ->fillForm(['modelfile' => compliantOmrModelFile()])

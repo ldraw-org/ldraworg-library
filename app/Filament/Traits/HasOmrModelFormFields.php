@@ -4,9 +4,13 @@ namespace App\Filament\Traits;
 
 use App\Models\Omr\OmrModel;
 use App\Services\LDraw\LDrawFile;
+use App\Services\Omr\OmrModel\CompliantFileMaker;
 use App\Services\Omr\OmrModel\UploadChecker;
 use Closure;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Repeater\TableColumn;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -99,6 +103,60 @@ trait HasOmrModelFormFields
         ];
     }
 
+    /**
+     * The keywords and history of the model's main model, which are written into its file.
+     *
+     * @return list<Textarea|Repeater>
+     */
+    protected function modelHeaderFields(): array
+    {
+        return [
+            Textarea::make('keywords')
+                ->helperText('Keywords of the main model, separated by commas or new lines')
+                ->extraAttributes(['class' => 'font-mono'])
+                ->nullable()
+                ->string()
+                ->rows(3),
+            Repeater::make('history')
+                ->helperText('History of the main model')
+                ->table([
+                    TableColumn::make('Date')
+                        ->width('18%'),
+                    TableColumn::make('Author')
+                        ->width('30%'),
+                    TableColumn::make('Comment'),
+                ])
+                ->schema([
+                    DatePicker::make('date')
+                        ->displayFormat('Y-m-d')
+                        ->required(),
+                    TextInput::make('author')
+                        ->placeholder('[username] or {Real Name}')
+                        ->required()
+                        ->regex('~^(?:\[[a-zA-Z0-9_.-]+\]|\{[^}]+\})$~'),
+                    TextInput::make('comment')
+                        ->required()
+                        ->string(),
+                ])
+                ->extraAttributes(['class' => 'font-mono'])
+                ->compact()
+                ->reorderable(false)
+                ->defaultItems(0),
+        ];
+    }
+
+    /**
+     * Form state for the keywords and history of the file's main model.
+     *
+     * @return array{keywords: string, history: list<array{date: string, author: string, comment: string}>}
+     */
+    protected function mainModelHeaderState(string $contents, string $filename): array
+    {
+        $header = app(CompliantFileMaker::class)->mainModelHeader($contents, $filename);
+
+        return ['keywords' => implode(', ', $header['keywords']), 'history' => $header['history']];
+    }
+
     protected function checkModelFile(?TemporaryUploadedFile $file, Get $get, Set $set, ?OmrModel $replacing): void
     {
         if (is_null($file)) {
@@ -113,6 +171,9 @@ trait HasOmrModelFormFields
             return;
         }
 
+        foreach ($this->mainModelHeaderState($file->get(), $file->getClientOriginalName()) as $field => $value) {
+            $set($field, $value);
+        }
         $set('user_id', $result['user_id'] ?? $get('user_id'));
         $set('missing_parts', $result['missing_parts']);
         if (is_null($replacing)) {
