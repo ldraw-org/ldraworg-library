@@ -690,6 +690,55 @@ it('updates embedded parts the Parts Tracker has changed when asked', function (
     ]);
 });
 
+it('keeps embedded subfiles with the set prefix after their folder and does not include them again when updating', function () {
+    $subfile = Part::factory()->unofficial()->withBody('3 16 0 0 0 1 0 0 0 1 0')->create([
+        'filename' => 'parts/s/33956s01.dat',
+        'header' => '0 ~Subpart',
+    ]);
+    $part = Part::factory()->unofficial()->withBody('1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\33956s01.dat')->create([
+        'filename' => 'parts/33956.dat',
+        'header' => "0 Saddle\n0 Name: 33956.dat\n0 !LDRAW_ORG Unofficial_Part\n\n0 !HISTORY 2026-01-01 [jsmith] Split",
+    ]);
+    $part->subparts()->attach($subfile->id);
+    $upload = compliantUpload('6712.mpd', [
+        '0 FILE main.ldr',
+        '0 Author: Joe Smith [jsmith]',
+        License::CC_BY_4->ldrawString(),
+        '1 4 0 0 0 1 0 0 0 1 0 0 0 1 6712 - 33956.dat',
+        '0 FILE 6712 - 33956.dat',
+        '0 Saddle',
+        '0 Name: 33956.dat',
+        '0 !LDRAW_ORG Unofficial_Part',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\6712 - 33956s01.dat',
+        '0 FILE s\\6712 - 33956s01.dat',
+        '0 ~Subpart',
+        '3 16 0 0 0 1 0 0 0 1 0',
+    ]);
+
+    $component = Livewire::test(MakeCompliant::class)
+        ->fillForm(['modelfile' => $upload])
+        ->fillForm(['update_unofficial' => true])
+        ->call('make')
+        ->assertSet('updated', ['6712 - 33956.dat'])
+        ->assertSet('embedded', [])
+        ->assertSet('warnings', []);
+
+    expect(array_slice(downloadedLines($component), 11))->toBe([
+        '0 FILE 6712 - 33956.dat',
+        '0 Saddle',
+        '0 Name: 33956.dat',
+        '0 !LDRAW_ORG Unofficial_Part',
+        '',
+        '0 !HISTORY 2026-01-01 [jsmith] Split',
+        '',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\6712 - 33956s01.dat',
+        '',
+        '0 FILE s\\6712 - 33956s01.dat',
+        '0 ~Subpart',
+        '3 16 0 0 0 1 0 0 0 1 0',
+    ]);
+});
+
 it('includes the unofficial part a moved part moved to', function () {
     Part::factory()->official()->withBody('1 16 0 0 0 1 0 0 0 1 0 0 0 1 33956.dat')->create([
         'filename' => 'parts/100.dat',

@@ -68,6 +68,11 @@ class CompliantFileMaker
      */
     protected const DECIMAL_PLACES = 6;
 
+    /**
+     * A set number prefix on a part or data file name, which may come before or after its folder.
+     */
+    protected const SET_PREFIX = '\\d+(?:-\\d+)?\\h+-\\h+';
+
     public function __construct(
         protected UploadChecker $checker,
         protected SetWriter $setWriter,
@@ -352,7 +357,7 @@ class CompliantFileMaker
 
     /**
      * New names of the files, keyed by the old name's key. Parts and data files get the set prefix
-     * unless they have it.
+     * unless they have it, before or after their folder.
      *
      * @param list<ModelFile> $files
      * @return array<string, string>
@@ -363,7 +368,7 @@ class CompliantFileMaker
         $used = [];
         foreach ($files as $file) {
             if ($file['kind'] !== 'model') {
-                $new = Str::startsWith($this->key($file['name']), Str::lower("{$setNumber} - "))
+                $new = preg_match('~^(?:[^/]*/)*' . preg_quote(Str::lower("{$setNumber} - "), '~') . '~', $this->key($file['name']))
                     ? $file['name']
                     : "{$setNumber} - {$file['name']}";
             } else {
@@ -849,11 +854,14 @@ class CompliantFileMaker
     }
 
     /**
-     * An embedded part's or data file's name in the library, without any set prefix.
+     * An embedded part's or data file's name in the library, without any set prefix before or after
+     * its folder.
      */
     protected function libraryName(string $name): string
     {
-        return preg_replace('~^\d+(?:-\d+)?\h+-\h+~', '', trim($name));
+        $name = preg_replace('~^' . self::SET_PREFIX . '~', '', trim($name));
+
+        return preg_replace('~^((?:[^\\\\/]*[\\\\/])*)' . self::SET_PREFIX . '~', '$1', $name);
     }
 
     /**
