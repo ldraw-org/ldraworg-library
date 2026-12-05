@@ -39,20 +39,66 @@ it('creates a document and redirects to its edit page', function () {
         ->document_category_id->toBe($category->id);
 });
 
-it('updates an existing document', function () {
-    $document = Document::factory()->create();
+it('updates an existing document without changing its slug', function () {
+    $document = Document::factory()->create(['title' => 'Old Name', 'slug' => 'old-name']);
 
     Livewire::test(DocumentEditPage::class, ['document' => $document])
-        ->assertSchemaStateSet(['title' => $document->title, 'content' => $document->content])
+        ->assertSchemaStateSet(['title' => 'Old Name', 'slug' => 'old-name'])
         ->fillForm(['title' => 'Renamed Doc', 'content' => 'Changed'])
+        ->assertSchemaStateSet(['slug' => 'old-name'])
         ->call('save')
         ->assertHasNoFormErrors()
         ->assertNoRedirect();
 
     expect($document->refresh())
         ->title->toBe('Renamed Doc')
-        ->slug->toBe('renamed-doc')
+        ->slug->toBe('old-name')
         ->content->toBe('Changed');
+});
+
+it('changes the slug only when it is edited directly', function () {
+    $document = Document::factory()->create(['slug' => 'old-name']);
+
+    Livewire::test(DocumentEditPage::class, ['document' => $document])
+        ->fillForm(['slug' => 'new-name'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($document->refresh()->slug)->toBe('new-name');
+});
+
+it('rejects a slug already used in the same category', function () {
+    $existing = Document::factory()->create(['title' => 'Taken', 'slug' => 'taken']);
+
+    Livewire::test(DocumentEditPage::class)
+        ->fillForm([
+            'title' => 'Taken',
+            'type' => DocumentType::Markdown->value,
+            'document_category_id' => $existing->document_category_id,
+            'maintainer' => 'Someone',
+            'content' => 'Body text',
+        ])
+        ->call('save')
+        ->assertHasFormErrors(['slug' => 'unique']);
+
+    expect(Document::where('slug', 'taken')->count())->toBe(1);
+});
+
+it('allows the same slug in a different category', function () {
+    Document::factory()->create(['title' => 'Shared', 'slug' => 'shared']);
+
+    Livewire::test(DocumentEditPage::class)
+        ->fillForm([
+            'title' => 'Shared',
+            'type' => DocumentType::Markdown->value,
+            'document_category_id' => DocumentCategory::factory()->create()->id,
+            'maintainer' => 'Someone',
+            'content' => 'Body text',
+        ])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect(Document::where('slug', 'shared')->count())->toBe(2);
 });
 
 it('previews the unsaved markdown content', function () {

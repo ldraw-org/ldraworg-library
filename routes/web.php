@@ -154,7 +154,7 @@ Route::prefix('documentation')->name('documentation.')->withHead(
     icon: [['href' => asset('/images/LDraw_Orange_64x64.png'), 'type' => ImageType::Png]]
 )->group(function () {
     Route::get('/', DocumentIndexController::class)->name('index');
-    Route::get('/{document_category}/{document}', DocumentShowController::class)->name('show');
+    Route::get('/{document_category}/{document}', DocumentShowController::class)->name('show')->scopeBindings();
 });
 
 Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () {

@@ -7,9 +7,12 @@ use Illuminate\Support\Str;
 
 class DocumentCategoryObserver
 {
-    public function saving(DocumentCategory $category): void
+    /**
+     * The slug is set once from the title so renaming never changes the URL; edit the slug to move it.
+     */
+    public function creating(DocumentCategory $category): void
     {
-        if ($category->isDirty('title')) {
+        if (blank($category->slug)) {
             $category->slug = Str::slug($category->title);
         }
     }

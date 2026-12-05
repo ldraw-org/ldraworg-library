@@ -5,15 +5,16 @@ namespace App\Livewire\Dashboard\Admin\Pages;
 use Filament\Actions\EditAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\CreateAction;
+use App\Filament\Traits\HasDocumentCategoryFormFields;
 use App\Livewire\Dashboard\BasicResourceManagePage;
 use App\Models\Document\DocumentCategory;
-use Filament\Forms\Components\TextInput;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table as Table;
-use Illuminate\Support\Str;
 
 class DocumentCategoryManagePage extends BasicResourceManagePage
 {
+    use HasDocumentCategoryFormFields;
+
     public string $title = "Manage Document Categories";
     protected string $menu = 'admin';
 
@@ -35,31 +36,18 @@ class DocumentCategoryManagePage extends BasicResourceManagePage
             ])
             ->recordActions([
                 EditAction::make()
-                    ->schema($this->formSchema())
-                    ->mutateDataUsing(function (array $data): array {
-                        $data['slug'] = Str::slug($data['title']);
-                        return $data;
-                    }),
+                    ->schema($this->documentCategoryFields()),
                 DeleteAction::make()
                     ->visible(fn (DocumentCategory $c) => $c->documents->isEmpty())
             ])
             ->headerActions([
                 CreateAction::make()
-                    ->schema($this->formSchema())
+                    ->schema($this->documentCategoryFields())
                     ->mutateDataUsing(function (array $data): array {
                         $data['order'] = DocumentCategory::nextOrder();
-                        $data['slug'] = Str::slug($data['title']);
                         return $data;
                     })
             ]);
     }
 
-    protected function formSchema(): array
-    {
-        return [
-            TextInput::make('title')
-                ->string()
-                ->required(),
-        ];
-    }
 }

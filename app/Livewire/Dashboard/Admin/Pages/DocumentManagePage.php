@@ -46,7 +46,7 @@ class DocumentManagePage extends BasicResourceManagePage
             ])
             ->paginated(false)
             ->filters([
-                SelectFilter::make('type')
+                SelectFilter::make('category')
                     ->relationship('category', 'title')
                     ->preload()
             ])

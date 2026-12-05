@@ -7,9 +7,12 @@ use Illuminate\Support\Str;
 
 class DocumentObserver
 {
-    public function saving(Document $document): void
+    /**
+     * The slug is set once from the title so renaming never changes the URL; edit the slug to move it.
+     */
+    public function creating(Document $document): void
     {
-        if ($document->isDirty('title')) {
+        if (blank($document->slug)) {
             $document->slug = Str::slug($document->title);
         }
     }

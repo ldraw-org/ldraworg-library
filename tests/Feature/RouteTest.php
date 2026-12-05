@@ -2,6 +2,7 @@
 
 use App\Enums\Permission;
 use App\Models\Document\Document;
+use App\Models\Document\DocumentCategory;
 use App\Models\Part\Part;
 use App\Models\Part\PartRelease;
 use App\Models\User;
@@ -167,6 +168,26 @@ describe('document routes', function () {
         $user->save();
         $response = $this->actingAs($user)->get(route('documentation.show', [$document->category, $document]));
         $response->assertOk();
+    });
+
+    test('document must belong to the category in the URL', function () {
+        $document = Document::factory()->create(['published' => true, 'slug' => 'shared', 'content' => 'First body']);
+        $other = Document::factory()->create(['published' => true, 'slug' => 'shared', 'content' => 'Second body']);
+
+        $this->get(route('documentation.show', [$other->category, $document]))->assertOk()->assertSee('Second body')->assertDontSee('First body');
+        $this->get(route('documentation.show', [DocumentCategory::factory()->create(), $document]))->assertNotFound();
+    });
+
+    test('index hides restricted document titles from users who cannot view them', function () {
+        $category = DocumentCategory::factory()->create();
+        Document::factory()->for($category, 'category')->create(['published' => true, 'title' => 'Open Document']);
+        Document::factory()->for($category, 'category')->create(['published' => true, 'restricted' => true, 'title' => 'Secret Document']);
+
+        $this->get(route('documentation.index'))->assertOk()->assertSee('Open Document')->assertDontSee('Secret Document');
+
+        $user = User::firstWhere('name', 'TestUser');
+        $user->syncPermissions(Permission::DocumentViewRestricted);
+        $this->actingAs($user)->get(route('documentation.index'))->assertOk()->assertSee('Secret Document');
     });
 
 });

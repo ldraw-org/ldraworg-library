@@ -3,6 +3,7 @@
 namespace App\Livewire\Dashboard\Admin\Pages;
 
 use App\Enums\DocumentType;
+use App\Filament\Traits\HasDocumentCategoryFormFields;
 use App\Models\Document\Document;
 use App\Models\Document\DocumentCategory;
 use App\Services\Markdown\MarkdownService;
@@ -13,16 +14,19 @@ use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Unique;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
 class DocumentEditPage extends Component implements HasSchemas
 {
+    use HasDocumentCategoryFormFields;
     use InteractsWithSchemas;
 
     public ?Document $document = null;
@@ -43,7 +47,22 @@ class DocumentEditPage extends Component implements HasSchemas
                 TextInput::make('title')
                     ->string()
                     ->required()
-                    ->live(onBlur: true),
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(function (Set $set, ?string $state): void {
+                        if (is_null($this->document)) {
+                            $set('slug', Str::slug($state ?? ''));
+                        }
+                    }),
+                TextInput::make('slug')
+                    ->label('URL slug')
+                    ->helperText(fn (): ?string => is_null($this->document) ? null : 'Changing the slug changes the document\'s URL and breaks existing links.')
+                    ->required()
+                    ->alphaDash()
+                    ->unique(
+                        ignoreRecord: true,
+                        modifyRuleUsing: fn (Unique $rule, Get $get): Unique => $rule->where('document_category_id', $get('document_category_id')),
+                    )
+                    ->validationMessages(['unique' => 'Another document in this category already uses this slug.']),
                 Select::make('type')
                     ->options(DocumentType::options())
                     ->selectablePlaceholder(false)
@@ -53,13 +72,9 @@ class DocumentEditPage extends Component implements HasSchemas
                 Select::make('document_category_id')
                     ->label('Category')
                     ->relationship(name: 'category', titleAttribute: 'title')
-                    ->createOptionForm([
-                        TextInput::make('title')
-                            ->required(),
-                    ])
+                    ->createOptionForm($this->documentCategoryFields())
                     ->required()
                     ->createOptionUsing(function (array $data): int {
-                        $data['slug'] = Str::slug($data['title']);
                         $data['order'] = DocumentCategory::nextOrder();
                         return DocumentCategory::create($data)->getKey();
                     }),
