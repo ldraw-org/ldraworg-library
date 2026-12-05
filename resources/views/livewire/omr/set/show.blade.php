@@ -5,8 +5,19 @@
         <div class="grid grid-cols-12 gap-2">
             <div class="col-span-8">
                 @if($set->models->isNotEmpty())
-                    <img class='object-scale-down' wire:click="openModal({{$set->mainModel()->id}})"
-                    src="{{$set->mainModel()->getFirstMediaUrl('image')}}" alt="{{$set->number}} - {{$set->name}}" title="{{$set->number}} - {{$set->name}}">
+                    <div @class(['grid gap-2', 'sm:grid-cols-2' => $set->models->count() > 1])>
+                        @foreach($set->models->sortBy('alt_model') as $model)
+                            <button type="button" class="flex flex-col rounded border border-gray-200 overflow-hidden cursor-pointer hover:border-gray-400"
+                                wire:click="openModal({{$model->id}})" wire:key="model-tile-{{$model->id}}">
+                                <div class="font-bold bg-gray-200 p-2 text-left">
+                                    {{$model->alt_model_name ?? 'Main Model'}}
+                                </div>
+                                <img class="object-scale-down w-full p-2" src="{{$model->getFirstMediaUrl('image')}}"
+                                    alt="{{$set->number}} - {{$set->name}} - {{$model->alt_model_name ?? 'Main Model'}}"
+                                    title="{{$set->number}} - {{$set->name}} - {{$model->alt_model_name ?? 'Main Model'}}">
+                            </button>
+                        @endforeach
+                    </div>
                 @endif
             </div>
             <div class="flex flex-col col-span-4 space-y-2">
