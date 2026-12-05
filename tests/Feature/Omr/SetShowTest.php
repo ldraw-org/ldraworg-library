@@ -6,7 +6,9 @@ use App\Models\Omr\OmrModel;
 use App\Models\Omr\Set;
 use App\Models\Omr\Theme;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -43,4 +45,13 @@ it('opens the clicked model in the 3D view', function () {
         ->call('openModal', $this->altModel->id)
         ->assertDispatched('open-modal', id: 'ldbi')
         ->assertDispatched('ldbi-render-model', modelId: $this->altModel->id, mainModelName: '6399-1_Plane-B.mpd');
+});
+
+it('downloads the model under its OMR filename', function () {
+    Storage::fake(config('media-library.disk_name'));
+    $this->altModel->addMediaFromString('0 Plane B')->usingFilename($this->altModel->filename())->toMediaCollection('file');
+
+    Livewire::test(Show::class, ['set' => $this->set])
+        ->callAction(TestAction::make('downloadModel')->arguments(['model' => $this->altModel->id]))
+        ->assertFileDownloaded('6399 - Airport Shuttle - Plane B.mpd', '0 Plane B');
 });

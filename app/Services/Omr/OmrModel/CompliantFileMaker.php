@@ -176,7 +176,7 @@ class CompliantFileMaker
         }
 
         return [
-            'filename' => $this->mpdFilename($setNumber, $details['set']->name, $details['sub_model_name'] ?? null),
+            'filename' => $this->mpdFilename($details['set'], $details['sub_model_name'] ?? null),
             'contents' => ImprovedParser::dosLineEndings(implode("\n\n", $output) . "\n"),
             'renamed' => $renamed,
             'moved' => $moved,
@@ -801,9 +801,13 @@ class CompliantFileMaker
         return $formatted === '-0' ? '0' : $formatted;
     }
 
-    protected function mpdFilename(string $setNumber, string $setName, ?string $subModelName): string
+    /**
+     * The OMR filename of a set's model: "number - name.mpd", with " - sub model name" for an alternate
+     * model, without the characters a filename cannot have.
+     */
+    public function mpdFilename(Set $set, ?string $subModelName = null): string
     {
-        $name = "{$setNumber} - {$setName}" . (filled($subModelName) ? " - {$subModelName}" : '');
+        $name = "{$this->omrSetNumber($set->number)} - {$set->name}" . (filled($subModelName) ? " - {$subModelName}" : '');
 
         return trim(str_replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], '', $name)) . '.mpd';
     }
