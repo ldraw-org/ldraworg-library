@@ -15,18 +15,16 @@ class ModelFile
     }
 
     /**
-     * Replaces the model's file and, unless told not to, queues a new image. Media paths are per model,
-     * so the old file is cleared first or removing it would delete a new file of the same name.
+     * Replaces the model's file and queues a new image. Media paths are per model, so the old file is
+     * cleared first or removing it would delete a new file of the same name.
      */
-    public function store(OmrModel $model, string $contents, bool $newImage = true): void
+    public function store(OmrModel $model, string $contents): void
     {
         $model->clearMediaCollection('file');
         $model->addMediaFromString($contents)
             ->usingFilename($model->filename())
             ->toMediaCollection('file');
-        if ($newImage) {
-            GenerateOmrModelImage::dispatch($model);
-        }
+        GenerateOmrModelImage::dispatch($model);
     }
 
     /**
@@ -40,36 +38,45 @@ class ModelFile
     }
 
     /**
-     * The contents as the repository keeps them: every model file has the Model status and the main
-     * model has the keywords and history of the form data.
+     * The contents made OMR compliant for the model's set, author and license, as the repository keeps
+     * them: every model file has the Model status and the main model has the keywords and history of
+     * the form data. Unofficial parts are included; embedded parts are left as they are.
      *
      * @param array{keywords?: ?string, history?: list<array{date: mixed, author: string, comment: string}>} $data
      */
-    public function withHeader(string $contents, string $filename, array $data): string
+    public function compliant(OmrModel $model, string $contents, string $filename, array $data): string
     {
+        $model->load(['set', 'user']);
+        $made = $this->maker->make($contents, $filename, [
+            'set' => $model->set,
+            'sub_model_name' => $model->alt_model ? $model->alt_model_name : null,
+            'author' => $model->user->author_string,
+            'license' => $model->license,
+        ]);
+
         return $this->maker->repositoryFile(
-            $contents,
-            $filename,
+            $made['contents'],
+            $made['filename'],
             HeaderEdit::parseKeywordInput($data['keywords'] ?? null),
             $data['history'] ?? [],
         );
     }
 
     /**
-     * Writes the keywords and history of the form data into the model's stored file, renaming it when
-     * the model's details change its filename. The image is kept, as the header does not change it.
+     * Makes the model's stored file compliant again for its current details and the form data,
+     * renaming it when the model's details change its filename.
      *
      * @param array{keywords?: ?string, history?: list<array{date: mixed, author: string, comment: string}>} $data
      */
-    public function updateHeader(OmrModel $model, array $data): void
+    public function update(OmrModel $model, array $data): void
     {
         $contents = $this->contents($model);
-        $updated = is_null($contents) ? null : $this->withHeader($contents, $model->getFirstMedia('file')->file_name, $data);
+        $updated = is_null($contents) ? null : $this->compliant($model, $contents, $model->getFirstMedia('file')->file_name, $data);
 
         if (is_null($updated) || $updated === $contents) {
             $this->syncFilename($model);
         } else {
-            $this->store($model, $updated, newImage: false);
+            $this->store($model, $updated);
         }
     }
 

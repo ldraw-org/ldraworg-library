@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\License;
 use App\Enums\Permission;
 use App\Jobs\GenerateOmrModelImage;
 use App\Livewire\Omr\OmrModel\Add;
@@ -9,6 +10,7 @@ use App\Models\Omr\Theme;
 use App\Models\Part\Part;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\TextInput;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -52,7 +54,8 @@ it('fills the set, author and missing parts from the uploaded model', function (
         ->fillForm(['modelfile' => omrModelFile()])
         ->assertSchemaStateSet([
             'set_id' => $this->set->id,
-            'user_id' => $this->author->id,
+            'author_name' => 'Model Maker',
+            'author_username' => 'ModelMaker',
             'alt_model' => false,
             'missing_parts' => true,
         ])
@@ -85,7 +88,7 @@ it('warns when the set is not at Rebrickable or the author cannot be found', fun
 
     Livewire::test(Add::class)
         ->fillForm(['modelfile' => omrModelFile('10000-1.mpd', 'Nobody [nobody]')])
-        ->assertSchemaStateSet(['set_id' => null, 'user_id' => null])
+        ->assertSchemaStateSet(['set_id' => null, 'author_name' => 'Nobody', 'author_username' => 'nobody'])
         ->assertSet('checks.warnings', [
             'Set 10000-1 was not found at Rebrickable, add it from the set field',
             'The author in the file header does not match a library user',
@@ -172,12 +175,13 @@ it('stores the model files as Model with the edited main model keywords and hist
         '1 16 0 0 0 1 0 0 0 1 0 0 0 1 6399 - cabin.ldr',
         '',
         '0 FILE 6399 - cabin.ldr',
-        '0 Cabin',
+        '0 cabin',
         '0 Name: 6399 - cabin.ldr',
         '0 Author: Model Maker [ModelMaker]',
         '0 !LDRAW_ORG Model',
         '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
         '',
+        '0 !THEME Town',
         '0 !KEYWORDS cabin',
         '',
         '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
@@ -195,7 +199,7 @@ it('stores the model files as Model with the edited main model keywords and hist
     ]) . "\r\n");
 });
 
-it('adds the Model status after the author of model files without one', function () {
+it('makes the uploaded file OMR compliant under the author and their license', function () {
     Queue::fake([GenerateOmrModelImage::class]);
     Storage::fake(config('media-library.disk_name'));
 
@@ -206,20 +210,132 @@ it('adds the Model status after the author of model files without one', function
 
     $media = OmrModel::sole()->getFirstMedia('file');
     expect(Storage::disk($media->disk)->get($media->getPathRelativeToRoot()))->toBe(implode("\r\n", [
-        '0 FILE 6399-1 - Airport Shuttle.mpd',
+        '0 FILE 6399 - Airport Shuttle.ldr',
         '0 Airport Shuttle',
-        '0 Name: 6399-1 - Airport Shuttle.mpd',
+        '0 Name: 6399 - Airport Shuttle.ldr',
         '0 Author: Model Maker [ModelMaker]',
         '0 !LDRAW_ORG Model',
+        '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
         '',
-        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 cabin.ldr',
+        '0 !THEME Town',
         '',
-        '0 FILE cabin.ldr',
+        '1 16 0 0 0 1 0 0 0 1 0 0 0 1 6399 - cabin.ldr',
+        '',
+        '0 FILE 6399 - cabin.ldr',
+        '0 cabin',
+        '0 Name: 6399 - cabin.ldr',
+        '0 Author: Model Maker [ModelMaker]',
         '0 !LDRAW_ORG Model',
+        '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
+        '',
+        '0 !THEME Town',
         '',
         '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',
         '1 4 0 0 0 1 0 0 0 1 0 0 0 1 99999.dat',
     ]) . "\r\n");
+});
+
+it('uses the license of an author who is a library user, not the file license', function () {
+    Queue::fake([GenerateOmrModelImage::class]);
+    Storage::fake(config('media-library.disk_name'));
+    $this->author->update(['license' => License::CC0]);
+
+    Livewire::test(Add::class)
+        ->fillForm(['modelfile' => compliantOmrModelFile()])
+        ->assertFormFieldHidden('license')
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $model = OmrModel::sole();
+    $media = $model->getFirstMedia('file');
+    expect($model->license)->toBe(License::CC0)
+        ->and(Storage::disk($media->disk)->get($media->getPathRelativeToRoot()))
+        ->toContain(License::CC0->ldrawString())
+        ->not->toContain('CC BY 4.0');
+});
+
+it('adds an author who is not a library user under the file license with a placeholder email', function () {
+    Queue::fake([GenerateOmrModelImage::class]);
+    Storage::fake(config('media-library.disk_name'));
+
+    Livewire::test(Add::class)
+        ->fillForm(['modelfile' => compliantOmrModelFile('New Person [newbie]')])
+        ->assertSchemaStateSet(['author_name' => 'New Person', 'author_username' => 'newbie'])
+        ->assertFormFieldVisible('author_email')
+        ->assertFormFieldHidden('license')
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $author = User::firstWhere('name', 'newbie');
+    expect($author->only(['realname', 'email', 'license', 'is_synthetic', 'is_legacy']))->toBe([
+        'realname' => 'New Person',
+        'email' => 'newbie@ldraw.org',
+        'license' => License::CC_BY_4,
+        'is_synthetic' => false,
+        'is_legacy' => false,
+    ])
+        ->and($author->hasRole('OMR Author'))->toBeTrue()
+        ->and(OmrModel::sole()->only(['user_id', 'license']))->toBe(['user_id' => $author->id, 'license' => License::CC_BY_4]);
+});
+
+it('asks for the license of a new author when the file has none an OMR model may have', function () {
+    Queue::fake([GenerateOmrModelImage::class]);
+    Storage::fake(config('media-library.disk_name'));
+
+    $page = Livewire::test(Add::class)
+        ->fillForm(['modelfile' => omrModelFile(author: 'New Person [newbie]')])
+        ->assertFormFieldVisible('license')
+        ->call('create')
+        ->assertHasFormErrors(['license' => 'required']);
+    expect(User::where('name', 'newbie')->exists())->toBeFalse();
+
+    $page->fillForm(['license' => License::CC0->value, 'author_email' => 'new@example.com'])
+        ->call('create')
+        ->assertHasNoFormErrors();
+
+    $author = User::firstWhere('name', 'newbie');
+    $media = OmrModel::sole()->getFirstMedia('file');
+    expect($author->only(['email', 'license']))->toBe(['email' => 'new@example.com', 'license' => License::CC0])
+        ->and(OmrModel::sole()->license)->toBe(License::CC0)
+        ->and(Storage::disk($media->disk)->get($media->getPathRelativeToRoot()))->toContain(
+            '0 Author: New Person [newbie]',
+            License::CC0->ldrawString(),
+        );
+});
+
+it('locks the author fields for a library user until the author is changed', function () {
+    $other = User::factory()->create(['name' => 'OtherMaker', 'realname' => 'Other Maker']);
+
+    Livewire::test(Add::class)
+        ->fillForm(['modelfile' => compliantOmrModelFile()])
+        ->assertFormFieldReadOnly('author_name')
+        ->assertFormFieldReadOnly('author_username')
+        ->callAction(TestAction::make('changeAuthor')->schemaComponent('authorActions'))
+        ->assertSchemaStateSet(['author_name' => null, 'author_username' => null])
+        ->assertFormFieldExists('author_name', fn (TextInput $field): bool => ! $field->isReadOnly())
+        ->assertFormFieldExists('author_username', fn (TextInput $field): bool => ! $field->isReadOnly())
+        ->fillForm(['author_username' => 'OtherMaker'])
+        ->assertSchemaStateSet(['author_name' => 'Other Maker'])
+        ->assertFormFieldReadOnly('author_username');
+});
+
+it('leaves the author fields editable for an author who is not a library user', function () {
+    Livewire::test(Add::class)
+        ->fillForm(['modelfile' => compliantOmrModelFile('New Person [newbie]')])
+        ->assertFormFieldExists('author_name', fn (TextInput $field): bool => ! $field->isReadOnly())
+        ->assertFormFieldExists('author_username', fn (TextInput $field): bool => ! $field->isReadOnly())
+        ->assertSchemaComponentHidden('authorActions', 'form');
+});
+
+it('rejects a new author with the real name of a library user', function () {
+    Livewire::test(Add::class)
+        ->fillForm(['modelfile' => compliantOmrModelFile()])
+        ->fillForm(['author_name' => 'Model Maker', 'author_username' => 'someoneelse'])
+        ->call('create')
+        ->assertHasFormErrors(['author_name' => 'A library user already has this real name, use their username']);
+
+    expect(User::where('name', 'someoneelse')->exists())->toBeFalse()
+        ->and(OmrModel::count())->toBe(0);
 });
 
 it('rejects a history author that is not a username or real name', function () {

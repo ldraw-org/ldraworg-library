@@ -112,15 +112,15 @@ function omrModelFile(string $filename = '6399-1 - Airport Shuttle.mpd', string 
 }
 
 /**
- * A compliant model with a submodel, an embedded part, keywords and history in the main model.
+ * A compliant model with a submodel, an embedded part, keywords and history in the main model, under CC BY 4.0.
  */
-function compliantOmrModelFile(): UploadedFile
+function compliantOmrModelFile(string $author = 'Model Maker [ModelMaker]'): UploadedFile
 {
     $text = implode("\r\n", [
         '0 FILE 6399 - Airport Shuttle.ldr',
         '0 Airport Shuttle',
         '0 Name: 6399 - Airport Shuttle.ldr',
-        '0 Author: Model Maker [ModelMaker]',
+        "0 Author: {$author}",
         '0 !LDRAW_ORG Unofficial_Model',
         '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
         '',
@@ -133,12 +133,13 @@ function compliantOmrModelFile(): UploadedFile
         '1 16 0 0 0 1 0 0 0 1 0 0 0 1 6399 - cabin.ldr',
         '',
         '0 FILE 6399 - cabin.ldr',
-        '0 Cabin',
+        '0 cabin',
         '0 Name: 6399 - cabin.ldr',
-        '0 Author: Model Maker [ModelMaker]',
+        "0 Author: {$author}",
         '0 !LDRAW_ORG Unofficial_Model',
         '0 !LICENSE Licensed under CC BY 4.0 : see CAreadme.txt',
         '',
+        '0 !THEME Town',
         '0 !KEYWORDS cabin',
         '',
         '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat',

@@ -4,6 +4,7 @@ namespace App\Livewire\Omr\OmrModel;
 
 use App\Enums\License;
 use App\Enums\LibraryIcon;
+use App\Filament\Forms\Components\OmrAuthorFields;
 use App\Filament\Forms\Components\SetSelect;
 use App\Models\Document\Document;
 use App\Models\Omr\Set;
@@ -13,10 +14,8 @@ use App\Services\Omr\OmrModel\CompliantFileMaker;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
@@ -116,22 +115,10 @@ class MakeCompliant extends Component implements HasActions, HasSchemas
                     ->helperText('The set could not be found from the file name. Use + to add a set that is not listed.')
                     ->required()
                     ->visible(fn (): bool => $this->fileChecked && is_null($this->fileSetId)),
-                Grid::make(['default' => 1, 'md' => 2])
-                    ->schema([
-                        TextInput::make('author_name')
-                            ->label('Author Real Name')
-                            ->required(),
-                        TextInput::make('author_username')
-                            ->label('Author Username')
-                            ->helperText('The LDraw.org forum username')
-                            ->required()
-                            ->regex('~^[A-Za-z0-9_.-]+$~'),
-                    ])
+                OmrAuthorFields::make()
                     ->visible(fn (): bool => $this->fileChecked && is_null($this->fileUserId)),
-                Select::make('license')
-                    ->options(License::options(CompliantFileMaker::LICENSES))
+                OmrAuthorFields::license()
                     ->helperText('The file is not under a license OMR models may have')
-                    ->required()
                     ->visible(fn (): bool => $this->fileChecked && is_null($this->fileLicense)),
                 TextInput::make('sub_model_name')
                     ->label('Sub Model Name')

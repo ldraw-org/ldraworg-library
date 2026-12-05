@@ -25,6 +25,8 @@ class UploadChecker
      *     warnings: list<string>,
      *     set_id: ?int,
      *     user_id: ?int,
+     *     author_name: ?string,
+     *     author_username: ?string,
      *     alt_model: bool,
      *     missing_parts: bool
      * }
@@ -38,6 +40,8 @@ class UploadChecker
             'warnings' => [],
             'set_id' => null,
             'user_id' => null,
+            'author_name' => null,
+            'author_username' => null,
             'alt_model' => false,
             'missing_parts' => false,
         ];
@@ -75,7 +79,10 @@ class UploadChecker
             }
         }
 
-        $result['user_id'] = $model->authorUser()?->id;
+        $user = $model->authorUser();
+        $result['user_id'] = $user?->id;
+        $result['author_name'] = $user->realname ?? $model->author()['realname'] ?? null;
+        $result['author_username'] = $user->name ?? $model->author()['username'] ?? null;
         if (is_null($result['user_id'])) {
             $result['warnings'][] = 'The author in the file header does not match a library user';
         }
