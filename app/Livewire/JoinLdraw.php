@@ -9,6 +9,7 @@ use Filament\Schemas\Components\Html;
 use App\Enums\License;
 use App\Enums\Permission;
 use App\Models\Mybb\MybbUser;
+use App\Models\Document\Document;
 use App\Models\User;
 use App\Services\Markdown\MarkdownService;
 use App\Settings\LibrarySettings;
@@ -16,18 +17,19 @@ use Filament\Forms\Components\Checkbox;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Notifications\Notification;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class JoinLdraw extends Component implements HasSchemas
 {
     use InteractsWithSchemas;
 
+    #[Locked]
     public bool $meetsId = false;
     public ?array $data = [];
 
@@ -54,21 +56,24 @@ class JoinLdraw extends Component implements HasSchemas
 
     public function form(Schema $schema): Schema
     {
+        $document = app(LibrarySettings::class)->joinDocument();
+
         return $schema
             ->components([
                 Wizard::make([
-                    ...$this->documentSteps(),
+                    ...$this->documentSteps($document),
                     Step::make('Acknowledge and Join')
                         ->schema([
                             Checkbox::make('age-check')
                                 ->label("I affirm that I am at the age of majority for my country (typically 18 but local laws may vary)")
-                                ->required(),
+                                ->accepted(),
                             Checkbox::make('person-check')
                                 ->label("I affirm that I am natural person (i.e. an individual human and not a proxy for a corporation or other entity")
-                                ->required(),
+                                ->accepted(),
                             Checkbox::make('bylaw-accept')
-                                ->label("I affirm the goals of the the LDraw.org Bylaws and will abide by it's requirements")
-                                ->required(),
+                                ->label("I affirm the goals of {$document?->title} and will abide by its requirements")
+                                ->accepted()
+                                ->hidden(is_null($document)),
                         ]),
                 ])
                 ->submitAction(new HtmlString(Blade::render("<x-filament::button type=\"submit\">\n<x-filament::loading-indicator wire:loading wire:target=\"joinOrg\" class=\"h-5 w-5\" />\nSubmit\n</x-filament::button>")))
@@ -81,9 +86,8 @@ class JoinLdraw extends Component implements HasSchemas
      *
      * @return array<int, Step>
      */
-    protected function documentSteps(): array
+    protected function documentSteps(?Document $document): array
     {
-        $document = app(LibrarySettings::class)->joinDocument();
         if (is_null($document)) {
             return [];
         }
@@ -100,36 +104,31 @@ class JoinLdraw extends Component implements HasSchemas
 
     public function joinOrg()
     {
-        if (Arr::has($this->data, 'age-check')
-            && Arr::has($this->data, 'person-check')
-            && Arr::has($this->data, 'bylaw-accept')) {
-            if (!Auth::check()) {
-                $u = MybbUser::findFromCookie();
-                $user = User::create([
-                    'name' => $u->loginname,
-                    'realname' => $u->username,
-                    'license' => License::CC_BY_4,
-                    'forum_user_id' => $u->uid,
-                    'password' => bcrypt(Str::random(40)),
-                    'email' => $u->email,
-                ]);
-            } else {
-                $user = Auth::user();
-            }
-            $user->forum_user->addGroup(config('ldraw.mybb-groups')['LDraw Member']);
-            $user->forum_user->save();
-            $user->assignRole('LDraw Member');
+        abort_unless($this->meetsId, 403);
+        $this->form->getState();
 
-            Notification::make()
-                ->title('Membership Successful')
-                ->success()
-                ->send();
-            return $this->redirectIntended();
+        if (!Auth::check()) {
+            $u = MybbUser::findFromCookie();
+            $user = User::create([
+                'name' => $u->loginname,
+                'realname' => $u->username,
+                'license' => License::CC_BY_4,
+                'forum_user_id' => $u->uid,
+                'password' => bcrypt(Str::random(40)),
+                'email' => $u->email,
+            ]);
+        } else {
+            $user = Auth::user();
         }
+        $user->forum_user->addGroup(config('ldraw.mybb-groups')['LDraw Member']);
+        $user->forum_user->save();
+        $user->assignRole('LDraw Member');
+
         Notification::make()
-            ->title('An error occured')
-            ->error()
+            ->title('Membership Successful')
+            ->success()
             ->send();
+        return $this->redirectIntended();
     }
 
     #[Layout('components.layout.base')]
