@@ -8,11 +8,7 @@
             <div>
                     <strong>Revision History:</strong>
                     <div class="flex flex-col space-y-2">
-                        @if ($document->type == \App\Enums\DocumentType::Markdown)
-                            {!! str($document->revision_history)->markdown()->sanitizeHtml() !!}
-                        @else
-                            {!! str($document->revision_history)->sanitizeHtml() !!}
-                        @endif
+                        {!! str($document->revision_history)->markdown()->sanitizeHtml() !!}
                     </div>
             </div>
         @endif
@@ -28,10 +24,6 @@
         @endif
     </x-message>
     <div class="flex flex-col space-y-2">
-        @if ($document->type == \App\Enums\DocumentType::Markdown)
-            {!! $content !!}
-        @else
-            {!! str($content)->sanitizeHtml() !!}
-        @endif
+        {!! $content !!}
     </div>
 </div>

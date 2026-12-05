@@ -208,4 +208,31 @@ describe('document routes', function () {
         $this->actingAs($user)->get(route('documentation.index'))->assertOk()->assertSee('Secret Document');
     });
 
+    test('index omits draft headings when every draft is hidden from the user', function () {
+        $category = DocumentCategory::factory()->create();
+        Document::factory()->for($category, 'category')->create(['published' => true, 'title' => 'Open Document']);
+        Document::factory()->for($category, 'category')->create(['published' => true, 'restricted' => true, 'draft' => true, 'title' => 'Secret Draft']);
+
+        $this->get(route('documentation.index'))->assertOk()->assertSee('Open Document')->assertDontSeeHtml('>Drafts</h2>')->assertDontSeeHtml('>Active</h2>');
+
+        $user = User::firstWhere('name', 'TestUser');
+        $user->syncPermissions(Permission::DocumentViewRestricted);
+        $this->actingAs($user)->get(route('documentation.index'))->assertOk()->assertSeeInOrder(['Active', 'Open Document', 'Drafts', 'Secret Draft']);
+    });
+
+    test('unpublished restricted document needs both view permissions', function (array $permissions, bool $allowed) {
+        $document = Document::query()->first();
+        $document->update(['published' => false, 'restricted' => true]);
+        $user = User::firstWhere('name', 'TestUser');
+        $user->syncPermissions($permissions);
+
+        $this->actingAs($user)
+            ->get(route('documentation.show', [$document->category, $document]))
+            ->assertStatus($allowed ? 200 : 403);
+    })->with([
+        'unpublished only' => [[Permission::DocumentViewUnpublished], false],
+        'restricted only' => [[Permission::DocumentViewRestricted], false],
+        'both' => [[Permission::DocumentViewUnpublished, Permission::DocumentViewRestricted], true],
+    ]);
+
 });

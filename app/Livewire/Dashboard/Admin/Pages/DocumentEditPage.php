@@ -139,6 +139,14 @@ class DocumentEditPage extends Component implements HasSchemas
             $this->document->fill($data);
             $this->document->revisionNote = $note;
             $this->document->save();
+            if (!$this->document->wasChanged(DocumentRevision::SNAPSHOT_ATTRIBUTES) && !is_null($note)) {
+                Notification::make()
+                    ->title('Document saved without a history entry')
+                    ->body('The content did not change, so the change note was not recorded.')
+                    ->warning()
+                    ->send();
+                return;
+            }
             $this->data['revision_note'] = null;
             unset($this->revisions);
             Notification::make()
@@ -235,9 +243,7 @@ class DocumentEditPage extends Component implements HasSchemas
     {
         $viewingRevision = is_null($this->viewingRevisionId) ? null : $this->findRevision($this->viewingRevisionId);
         $preview = $this->previewDocument($viewingRevision?->attributesToArray() ?? $this->data);
-        $content = $preview->type == DocumentType::Markdown
-            ? $markdownService->parse($preview->content)->content
-            : $preview->content;
+        $content = $preview->type == DocumentType::Link ? '' : $markdownService->parse($preview->content)->content;
 
         return view('livewire.dashboard.admin.pages.document-edit-page', [
             'preview' => $preview,

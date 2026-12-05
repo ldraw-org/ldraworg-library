@@ -8,14 +8,13 @@ use App\Models\Document\Document;
 
 class DocumentPolicy
 {
-    public function view(?User $user, Document $document)
+    public function view(?User $user, Document $document): bool
     {
-        if (!$document->published) {
-            return !is_null($user) && $user->can(Permission::DocumentViewUnpublished);
-        } elseif ($document->restricted) {
-            return !is_null($user) && $user->can(Permission::DocumentViewRestricted);
+        if (!$document->published && !$user?->can(Permission::DocumentViewUnpublished)) {
+            return false;
         }
-        return true;
+
+        return !$document->restricted || (bool) $user?->can(Permission::DocumentViewRestricted);
     }
 
     public function manage(User $user)

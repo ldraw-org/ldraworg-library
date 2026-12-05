@@ -1,26 +1,21 @@
 @props(['categories'])
+@php($canViewRestricted = (bool) \Illuminate\Support\Facades\Auth::user()?->can(\App\Enums\Permission::DocumentViewRestricted))
 
 <div class="flex flex-col space-y-2">
     @forelse($categories as $category)
-        @cannot(\App\Enums\Permission::DocumentViewRestricted)
-          @if($category->published_documents->where('restricted', false)->isEmpty())
-            @continue
-          @endif
-        @endcannot
+        @php($documents = $canViewRestricted ? $category->published_documents : $category->published_documents->where('restricted', false))
+        @continue($documents->isEmpty())
+        @php($hasDrafts = $documents->contains('draft', true))
         <h1 class="font-bold text-xl">{{$category->title}}</h1>
-        @if($category->published_documents->where('draft', true)->isNotEmpty())
+        @if($hasDrafts)
             <h2 class="font-bold text-lg pl-6">Active</h2>
         @endif
-        <x-document.toc.doc-list class="pl-8" :documents="$category->published_documents" />
-        @can(\App\Enums\Permission::DocumentViewRestricted)
-            <x-document.toc.doc-list class="pl-8" :documents="$category->published_documents" restricted />
-        @endcan
-        @if($category->published_documents->where('draft', true)->isNotEmpty())
+        <x-document.toc.doc-list class="pl-8" :$documents />
+        <x-document.toc.doc-list class="pl-8" :$documents restricted />
+        @if($hasDrafts)
             <h2 class="font-bold text-lg pl-6">Drafts</h2>
-            <x-document.toc.doc-list class="pl-8" :documents="$category->published_documents" draft />
-            @can(\App\Enums\Permission::DocumentViewRestricted)
-                <x-document.toc.doc-list class="pl-8" :documents="$category->published_documents" draft restricted />
-            @endcan
+            <x-document.toc.doc-list class="pl-8" :$documents draft />
+            <x-document.toc.doc-list class="pl-8" :$documents draft restricted />
         @endif
     @empty
         <div>No published documents</div>

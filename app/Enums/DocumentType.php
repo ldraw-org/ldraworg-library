@@ -9,6 +9,5 @@ enum DocumentType: string
     use CanBeOption;
 
     case Markdown = 'Markdown';
-    case Html = 'HTML';
     case Link = 'Link';
 }

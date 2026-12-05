@@ -149,6 +149,20 @@ it('records a revision with the editor and change note when content changes', fu
         ->user_id->toBe(Auth::id());
 });
 
+it('warns and keeps the change note when no content changed', function () {
+    $document = Document::factory()->create();
+
+    Livewire::test(DocumentEditPage::class, ['document' => $document])
+        ->fillForm(['published' => true, 'revision_note' => 'Published it'])
+        ->call('save')
+        ->assertHasNoFormErrors()
+        ->assertNotified('Document saved without a history entry')
+        ->assertSchemaStateSet(['revision_note' => 'Published it']);
+
+    expect($document->refresh()->published)->toBeTrue()
+        ->and($document->revisions()->count())->toBe(1);
+});
+
 it('records the first revision when a document is created', function () {
     Livewire::test(DocumentEditPage::class)
         ->fillForm([

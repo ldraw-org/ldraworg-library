@@ -24,11 +24,9 @@ class DocumentShowController extends Controller
 
         if ($document->type == DocumentType::Link) {
             return redirect($document->content);
-        } elseif ($document->type == DocumentType::Markdown) {
-            $html = $this->markdownService->parse($document->content, true);
-            return view('documents.document', ['document' => $document, 'doc_content' => $html->content, 'toc' => $html->toc]);
         }
 
-        return view('documents.document', ['document' => $document, 'doc_content' => $document->content, 'toc' => '']);
+        $html = $this->markdownService->parse($document->content, true);
+        return view('documents.document', ['document' => $document, 'doc_content' => $html->content, 'toc' => $html->toc]);
     }
 }
