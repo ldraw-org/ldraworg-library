@@ -81,6 +81,7 @@ describe('non bound routes', function () {
         ['admin.summaries.index', [Permission::ReviewSummaryManage]],
         ['admin.roles.index', [Permission::RoleManage]],
         ['admin.documents.index', [Permission::DocumentManage]],
+        ['admin.documents.create', [Permission::DocumentManage]],
         ['admin.document-categories.index', [Permission::DocumentCategoryManage]],
         ['admin.part-keywords.index', [Permission::PartKeywordsManage]],
         ['admin.settings.index', [Permission::SiteSettingsEdit]],
@@ -109,6 +110,17 @@ describe('part bound routes', function () {
 });
 
 describe('document routes', function () {
+
+    test('document edit page', function () {
+        $user = User::firstWhere('name', 'TestUser');
+        $document = Document::query()->first();
+
+        $user->syncPermissions([]);
+        $this->actingAs($user)->get(route('admin.documents.edit', $document))->assertForbidden();
+
+        $user->syncPermissions(Permission::DocumentManage);
+        $this->actingAs($user)->get(route('admin.documents.edit', $document))->assertOk();
+    });
 
     test('published, unrestricted document', function () {
         $user = User::firstWhere('name', 'TestUser');

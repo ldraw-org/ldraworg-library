@@ -19,6 +19,7 @@ use App\Livewire\Auth\Login;
 use App\Livewire\Auth\PasswordReset;
 use App\Livewire\Dashboard\Admin\Index as AdminIndex;
 use App\Livewire\Dashboard\Admin\Pages\DocumentCategoryManagePage;
+use App\Livewire\Dashboard\Admin\Pages\DocumentEditPage;
 use App\Livewire\Dashboard\Admin\Pages\DocumentManagePage;
 use App\Livewire\Dashboard\Admin\Pages\LdconfigEdit;
 use App\Livewire\Dashboard\Admin\Pages\LibrarySettingsPage;
@@ -162,6 +163,8 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     Route::get('/summaries', ReviewSummaryManagePage::class)->name('summaries.index');
     Route::get('/roles', RoleManagePage::class)->name('roles.index');
     Route::get('/documents', DocumentManagePage::class)->name('documents.index');
+    Route::get('/documents/create', DocumentEditPage::class)->name('documents.create');
+    Route::get('/documents/{document:id}/edit', DocumentEditPage::class)->name('documents.edit');
     Route::get('/document-categories', DocumentCategoryManagePage::class)->name('document-categories.index');
     Route::get('/part-keywords', PartKeywordManagePage::class)->name('part-keywords.index');
     Route::get('/part-releases', PartReleaseManagePage::class)->name('part-releases.index');
