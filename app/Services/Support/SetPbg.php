@@ -43,7 +43,7 @@ class SetPbg
             return false;
         }
 
-        $items = $this->collectItems($set->rebrickable_parts()->with('parts')->get());
+        $items = $this->collectItems($set->rebrickable_parts()->with('linked_parts')->get());
 
         return $this->makePbg($set, $this->resolveAliases($items));
     }
@@ -54,7 +54,7 @@ class SetPbg
     protected function collectItems(Collection $setParts): array
     {
         $printOfNumbers = $setParts->pluck('print_of')->filter()->unique();
-        $printParents = RebrickablePart::with('parts')
+        $printParents = RebrickablePart::with('linked_parts')
             ->whereIn('number', $printOfNumbers)
             ->get()
             ->keyBy('number');
@@ -99,13 +99,13 @@ class SetPbg
             }
         }
 
-        $filename = $this->bestFilename($part->number, $part->parts, $part->ldraw ?? [], $knownFilenames);
+        $filename = $this->bestFilename($part->number, $part->linked_parts, $part->ldraw ?? [], $knownFilenames);
 
         if ($filename === null && $part->print_of !== null) {
             $printParent = $printParents->get($part->print_of);
             $filename = $this->bestFilename(
                 $part->print_of,
-                $printParent->parts ?? collect(),
+                $printParent->linked_parts ?? collect(),
                 $printParent->ldraw ?? [],
                 $knownFilenames
             );
@@ -124,8 +124,8 @@ class SetPbg
     /**
      * A Rebrickable part can be linked to several LDraw parts, so prefer the one sharing its number.
      *
-     * An LDraw part links to only one of the Rebrickable parts mapped to it, so an unlinked part
-     * falls back to the LDraw parts its mapping names before one with the same number.
+     * Linked parts include those linked by hand. A part the sync has not linked yet falls back to the
+     * LDraw parts its mapping names before one with the same number.
      *
      * @param array<int, string> $mappedNumbers the LDraw numbers Rebrickable maps the part to
      */

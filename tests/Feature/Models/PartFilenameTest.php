@@ -51,17 +51,24 @@ it('keeps the official filename when a fix is released', function () {
         ->description->toBe('Brick 2 x 4 fixed');
 });
 
-it('keeps the official part\'s Rebrickable link when the released fix has none', function () {
-    $rbPart = RebrickablePart::create(['number' => '3001pr9999', 'name' => 'Chosen']);
-    $official = Part::factory()->official()->withFix()->create([
+it('merges the fix\'s Rebrickable links with those added by hand to the official part', function (bool $fixLinked) {
+    $manual = RebrickablePart::create(['number' => '3001pr9999', 'name' => 'Chosen']);
+    $mapped = RebrickablePart::create(['number' => '3001', 'name' => 'Brick', 'ldraw' => ['3001']]);
+    $official = Part::factory()->official()->withRebrickablePart($manual, manual: true)->withFix()->create([
         'filename' => 'parts/3001.dat',
-        'rebrickable_part_id' => $rbPart->id,
-        'rebrickable_part_manual' => true,
+        'rebrickable_part_preferred_manual' => true,
     ]);
+    $fix = $official->unofficial_part;
+    if ($fixLinked) {
+        $fix->rebrickable_parts()->attach($mapped->id, ['is_manual' => false]);
+        $fix->update(['rebrickable_part_id' => $mapped->id]);
+    }
 
-    invade(app(PartReleaser::class))->releaseFix($official->unofficial_part->fresh(), PartRelease::factory()->create());
+    invade(app(PartReleaser::class))->releaseFix($fix->fresh(), PartRelease::factory()->create());
 
-    expect($official->fresh())
-        ->rebrickable_part_id->toBe($rbPart->id)
-        ->rebrickable_part_manual->toBeTrue();
-});
+    expect($official->fresh()->rebrickable_parts->pluck('number')->sort()->values()->all())
+        ->toBe($fixLinked ? ['3001', '3001pr9999'] : ['3001pr9999'])
+        ->and($official->fresh())
+        ->rebrickable_part_id->toBe($manual->id)
+        ->rebrickable_part_preferred_manual->toBeTrue();
+})->with(['fix linked' => true, 'fix unlinked' => false]);

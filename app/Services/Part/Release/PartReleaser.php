@@ -6,6 +6,7 @@ use App\Events\PartReleased;
 use App\Models\Part\Part;
 use App\Models\Part\PartEvent;
 use App\Models\Part\PartRelease;
+use App\Models\RebrickablePart;
 use App\Models\User;
 use App\Services\Part\BasePartSync;
 use App\Services\Part\GenerateHeader;
@@ -110,6 +111,26 @@ class PartReleaser
     }
 
     /**
+     * Gives the official part the fix's Rebrickable links plus its own links added by hand. A preferred part
+     * picked by hand on the fix, then on the official part, wins over the fix's automatic one.
+     */
+    protected function mergeRebrickableLinks(Part $fix, Part $officialPart): void
+    {
+        $links = $officialPart->rebrickable_parts
+            ->filter(fn (RebrickablePart $rbPart): bool => $rbPart->pivot->is_manual)
+            ->concat($fix->rebrickable_parts)
+            ->mapWithKeys(fn (RebrickablePart $rbPart): array => [$rbPart->id => ['is_manual' => (bool) $rbPart->pivot->is_manual]]);
+        $officialPart->rebrickable_parts()->sync($links->all());
+        $officialPart->load('rebrickable_parts');
+
+        if ($fix->rebrickable_part_preferred_manual || !$officialPart->rebrickable_part_preferred_manual) {
+            $officialPart->rebrickable_part_id = $fix->rebrickable_part_id ?? $officialPart->rebrickable_part_id;
+            $officialPart->rebrickable_part_preferred_manual = $fix->rebrickable_part_preferred_manual;
+        }
+        $officialPart->unsetRelation('rebrickable_part');
+    }
+
+    /**
      * @return int the id of the updated official part
      */
     protected function releaseFix(Part $part, PartRelease $release): int
@@ -129,11 +150,7 @@ class PartReleaser
             'header' => $part->header,
             'preview' => $part->preview,
         ]);
-        // A fix the Rebrickable data does not match keeps the official part's link, which may have been set by hand
-        if (!is_null($part->rebrickable_part_id)) {
-            $officialPart->rebrickable_part_id = $part->rebrickable_part_id;
-            $officialPart->rebrickable_part_manual = $part->rebrickable_part_manual;
-        }
+        $this->mergeRebrickableLinks($part, $officialPart);
         // Before anything saves the part: an official body only changes while its new release is unsaved
         $officialPart->setBody($part->body);
         $officialPart->setSubparts($part->subparts);

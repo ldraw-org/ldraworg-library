@@ -18,6 +18,10 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Radio;
+use Filament\Forms\Components\Select;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Utilities\Get;
+use App\Models\RebrickablePart;
 use Filament\Forms\Components\Textarea;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -249,6 +253,75 @@ class Show extends Component implements HasSchemas, HasActions
             ->tooltip('Recheck site data from Rebrickable')
             ->hiddenLabel()
             ->visible(Auth::user()?->can('update', $this->part) ?? false);
+    }
+
+    public function editRebrickableLinksAction(): Action
+    {
+        return $this->buttonAction('editRebrickableLinks')
+            ->fillForm(fn (): array => [
+                'manual_ids' => $this->part->rebrickable_parts->where('pivot.is_manual', true)->pluck('id')->all(),
+                'preferred_id' => $this->part->rebrickable_part_preferred_manual ? (string) $this->part->rebrickable_part_id : 'auto',
+            ])
+            ->schema([
+                TextEntry::make('download_links')
+                    ->label('From the Rebrickable downloads')
+                    ->state(fn (): array => $this->part->rebrickable_parts
+                        ->where('pivot.is_manual', false)
+                        ->map(fn (RebrickablePart $rbPart): string => $this->rebrickablePartLabel($rbPart))
+                        ->values()
+                        ->all())
+                    ->listWithLineBreaks()
+                    ->placeholder('None'),
+                Select::make('manual_ids')
+                    ->label('Linked by hand')
+                    ->helperText('Rebrickable parts the downloads do not map to any LDraw part. Search by number or name.')
+                    ->multiple()
+                    ->searchable()
+                    ->getSearchResultsUsing(fn (string $search): array => RebrickablePart::query()
+                        ->where('is_local', false)
+                        ->where(fn (Builder $query): Builder => $query->whereNull('ldraw')->orWhereJsonLength('ldraw', 0))
+                        ->where(fn (Builder $query): Builder => $query
+                            ->whereLike('number', "{$search}%")
+                            ->orWhereLike('name', "%{$search}%"))
+                        ->orderBy('number')
+                        ->limit(50)
+                        ->get()
+                        ->mapWithKeys(fn (RebrickablePart $rbPart): array => [$rbPart->id => $this->rebrickablePartLabel($rbPart)])
+                        ->all())
+                    ->getOptionLabelsUsing(fn (array $values): array => RebrickablePart::whereIn('id', $values)
+                        ->get()
+                        ->mapWithKeys(fn (RebrickablePart $rbPart): array => [$rbPart->id => $this->rebrickablePartLabel($rbPart)])
+                        ->all())
+                    ->live(),
+                Radio::make('preferred_id')
+                    ->label('Preferred, used for the keywords')
+                    ->options(fn (Get $get): array => ['auto' => 'Automatic'] + RebrickablePart::query()
+                        ->whereIn('id', $this->part->rebrickable_parts->where('pivot.is_manual', false)->pluck('id')->concat($get('manual_ids') ?? []))
+                        ->orderBy('number')
+                        ->get()
+                        ->mapWithKeys(fn (RebrickablePart $rbPart): array => [(string) $rbPart->id => $this->rebrickablePartLabel($rbPart)])
+                        ->all())
+                    ->required(),
+            ])
+            ->action(function (array $data): void {
+                app(RebrickableSync::class)->setManualLinks(
+                    $this->part,
+                    array_map('intval', $data['manual_ids'] ?? []),
+                    $data['preferred_id'] === 'auto' ? null : (int) $data['preferred_id'],
+                );
+                $this->part->refresh();
+                $this->sendFilamentNotification('Rebrickable links updated');
+            })
+            ->modalHeading('Rebrickable links')
+            ->icon(LibraryIcon::LinkOn)
+            ->tooltip('Edit the Rebrickable parts linked to this part')
+            ->hiddenLabel()
+            ->visible(Auth::user()?->can('linkRebrickable', Part::class) ?? false);
+    }
+
+    protected function rebrickablePartLabel(RebrickablePart $rbPart): string
+    {
+        return "{$rbPart->number} - {$rbPart->name}";
     }
 
     // Top menu actions

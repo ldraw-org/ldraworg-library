@@ -86,7 +86,6 @@ describe('non bound routes', function () {
         ['admin.documents.create', [Permission::DocumentManage]],
         ['admin.document-categories.index', [Permission::DocumentCategoryManage]],
         ['admin.part-keywords.index', [Permission::PartKeywordsManage]],
-        ['admin.rebrickable-parts.index', [Permission::RebrickablePartLink]],
         ['admin.settings.index', [Permission::SiteSettingsEdit]],
         ['admin.ldconfig.index', [Permission::LdconfigEdit]],
         ['omr.add', [Permission::OmrModelApprove]],

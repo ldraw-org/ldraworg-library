@@ -35,11 +35,10 @@ function pbgRebrickablePart(string $number, array $attributes = []): Rebrickable
 
 function pbgLdrawPart(string $number, ?RebrickablePart $rebrickablePart = null, array $attributes = []): Part
 {
-    return Part::factory()->create([
+    return Part::factory()->withRebrickablePart($rebrickablePart)->create([
         'filename' => "parts/{$number}.dat",
         'type' => PartType::Part,
         'category' => PartCategory::Brick,
-        'rebrickable_part_id' => $rebrickablePart?->id,
         ...$attributes,
     ]);
 }

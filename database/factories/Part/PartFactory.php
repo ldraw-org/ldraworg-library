@@ -10,6 +10,7 @@ use App\Enums\PreviewRotation;
 use App\Models\Part\Part;
 use App\Models\Part\PartBody;
 use App\Models\Part\PartRelease;
+use App\Models\RebrickablePart;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Arr;
@@ -75,6 +76,20 @@ class PartFactory extends Factory
             $official->unofficial_part()->associate($upart);
             $official->saveQuietly();
         });
+    }
+
+    /**
+     * Links the part to a Rebrickable part, which becomes its preferred one unless it already has one.
+     */
+    public function withRebrickablePart(?RebrickablePart $rbPart, bool $manual = false): static
+    {
+        if (is_null($rbPart)) {
+            return $this;
+        }
+
+        return $this
+            ->state(fn (array $attributes): array => ['rebrickable_part_id' => $attributes['rebrickable_part_id'] ?? $rbPart->id])
+            ->afterCreating(fn (Part $part) => $part->rebrickable_parts()->attach($rbPart->id, ['is_manual' => $manual]));
     }
 
     public function withBody(string $body = '0 body text'): static

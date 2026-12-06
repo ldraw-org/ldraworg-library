@@ -14,9 +14,9 @@ beforeEach(function () {
     Http::preventStrayRequests();
 });
 
-function relinkPart(string $number, ?RebrickablePart $linked = null, bool $official = true, PartCategory $category = PartCategory::Minifig): Part
+function relinkPart(string $number, ?RebrickablePart $linked = null, bool $official = true, PartCategory $category = PartCategory::Minifig, bool $manual = false): Part
 {
-    $factory = Part::factory();
+    $factory = Part::factory()->withRebrickablePart($linked, $manual);
     $factory = $official ? $factory->official() : $factory->unofficial();
 
     return $factory->createQuietly([
@@ -24,7 +24,6 @@ function relinkPart(string $number, ?RebrickablePart $linked = null, bool $offic
         'description' => "Part {$number}",
         'type' => PartType::Part,
         'category' => $category,
-        'rebrickable_part_id' => $linked?->id,
     ]);
 }
 
@@ -132,41 +131,75 @@ it('re-syncs unofficial parts without marking them minor edits', function () {
         ->and($part->has_minor_edit)->toBeFalse();
 });
 
-it('keeps a link set by hand while the downloads do not match the part', function () {
-    $manual = RebrickablePart::create(['number' => '973pr9999', 'name' => 'Chosen', 'bricklink' => ['973pb999']]);
-    $part = relinkPart('973p999', $manual);
-    $part->update(['rebrickable_part_manual' => true]);
+function linkIds(Part $part): array
+{
+    return $part->fresh()->rebrickable_parts
+        ->mapWithKeys(fn (RebrickablePart $rbPart): array => [$rbPart->number => (bool) $rbPart->pivot->is_manual])
+        ->sortKeys()
+        ->all();
+}
+
+it('links every Rebrickable part the downloads map to the part, preferring the one with its number', function () {
+    $variant = RebrickablePart::create(['number' => '3001a', 'name' => 'Variant', 'ldraw' => ['3001']]);
+    $same = RebrickablePart::create(['number' => '3001', 'name' => 'Brick', 'ldraw' => ['3001']]);
+    $part = relinkPart('3001', $variant);
+
+    app(RelinkRebrickableParts::class)->handle([]);
+
+    expect(linkIds($part))->toBe(['3001' => false, '3001a' => false])
+        ->and($part->fresh()->rebrickable_part_id)->toBe($same->id);
+});
+
+it('keeps links added by hand beside the download links', function () {
+    $mapped = RebrickablePart::create(['number' => '973pr0997', 'name' => 'Mapped', 'ldraw' => ['973p997']]);
+    $manual = RebrickablePart::create(['number' => '973pr9997', 'name' => 'Chosen']);
+    $part = relinkPart('973p997', $mapped);
+    $part->rebrickable_parts()->attach($manual->id, ['is_manual' => true]);
 
     $count = app(RelinkRebrickableParts::class)->handle([]);
 
     expect($count)->toBe(0)
-        ->and($part->fresh())
-        ->rebrickable_part_id->toBe($manual->id)
-        ->rebrickable_part_manual->toBeTrue();
+        ->and(linkIds($part))->toBe(['973pr0997' => false, '973pr9997' => true])
+        ->and($part->fresh()->rebrickable_part_id)->toBe($mapped->id);
 });
 
-it('replaces a link set by hand once the downloads match the part', function (bool $sameAsManual) {
-    $manual = RebrickablePart::create(['number' => '973pr9998', 'name' => 'Chosen', 'ldraw' => $sameAsManual ? ['973p998'] : []]);
-    $mapped = $sameAsManual ? $manual : RebrickablePart::create(['number' => '973pr0998', 'name' => 'Mapped', 'ldraw' => ['973p998']]);
-    $part = relinkPart('973p998', $manual);
-    $part->update(['rebrickable_part_manual' => true]);
+it('takes over a link added by hand once the downloads map its Rebrickable part', function (string $mappedTo, array $links) {
+    $manual = RebrickablePart::create(['number' => '973pr9996', 'name' => 'Chosen']);
+    $part = relinkPart('973p996', $manual, manual: true);
+    $manual->update(['ldraw' => [$mappedTo]]);
 
-    $count = app(RelinkRebrickableParts::class)->handle([]);
+    app(RelinkRebrickableParts::class)->handle([]);
 
-    expect($count)->toBe(1)
-        ->and($part->fresh())
+    expect(linkIds($part))->toBe($links);
+})->with([
+    'to this part' => ['973p996', ['973pr9996' => false]],
+    'to another part' => ['973p995', []],
+]);
+
+it('keeps the preferred part picked by hand until it is unlinked', function () {
+    $mapped = RebrickablePart::create(['number' => '973pr0994', 'name' => 'Mapped', 'ldraw' => ['973p994'], 'bricklink' => ['973pb0994']]);
+    $manual = RebrickablePart::create(['number' => '973pr9994', 'name' => 'Chosen', 'bricklink' => ['973pb9994']]);
+    $part = relinkPart('973p994', $mapped);
+    $part->rebrickable_parts()->attach($manual->id, ['is_manual' => true]);
+    $part->update(['rebrickable_part_id' => $manual->id, 'rebrickable_part_preferred_manual' => true]);
+
+    expect(app(RelinkRebrickableParts::class)->handle([]))->toBe(0);
+
+    $manual->update(['ldraw' => ['973p993']]);
+    app(RelinkRebrickableParts::class)->handle([]);
+
+    expect($part->fresh())
         ->rebrickable_part_id->toBe($mapped->id)
-        ->rebrickable_part_manual->toBeFalse();
-})->with(['a different part' => false, 'the same part' => true]);
+        ->rebrickable_part_preferred_manual->toBeFalse()
+        ->and(keywordsOf($part))->toBe(['Bricklink 973pb0994', 'Rebrickable 973pr0994']);
+});
 
-it('keeps a sticker sheet set by hand when only a local placeholder matches', function () {
+it('keeps a sticker sheet added by hand when only a local placeholder matches', function () {
     $sheet = RebrickablePart::create(['number' => '191907', 'name' => 'Chosen sheet', 'rb_part_category_id' => 58]);
-    $sticker = relinkPart('191905a', $sheet, category: PartCategory::Sticker);
-    $sticker->update(['rebrickable_part_manual' => true]);
+    $sticker = relinkPart('191905a', $sheet, category: PartCategory::Sticker, manual: true);
 
     app(RelinkRebrickableParts::class)->handle([$sheet->id]);
 
-    expect($sticker->fresh())
-        ->rebrickable_part_id->toBe($sheet->id)
-        ->rebrickable_part_manual->toBeTrue();
+    expect(linkIds($sticker))->toBe(['191907' => true])
+        ->and($sticker->fresh()->rebrickable_part_id)->toBe($sheet->id);
 });

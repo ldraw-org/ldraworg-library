@@ -78,7 +78,7 @@ class Part extends Model implements HasMedia
     *     'is_dual_mould': 'boolean',
     *     'ready_for_admin': 'boolean',
     *     'rebrickable': 'Illuminate\Database\Eloquent\Casts\AsArrayObject',
-    *     'rebrickable_part_manual': 'boolean',
+    *     'rebrickable_part_preferred_manual': 'boolean',
     *     'help': 'array',
     *     'preview': 'App\\Enums\\PreviewRotation',
     *     'release_highlight': boolean,
@@ -103,7 +103,7 @@ class Part extends Model implements HasMedia
             'is_dual_mould' => 'boolean',
             'ready_for_admin' => 'boolean',
             'rebrickable' => AsArrayObject::class,
-            'rebrickable_part_manual' => 'boolean',
+            'rebrickable_part_preferred_manual' => 'boolean',
             'help' => 'array',
             'preview' => PreviewRotation::class,
             'release_highlight' => 'boolean',
@@ -229,9 +229,21 @@ class Part extends Model implements HasMedia
 
     }
 
+    /**
+     * The preferred Rebrickable part, used for the external site keywords.
+     */
     public function rebrickable_part(): BelongsTo
     {
         return $this->belongsTo(RebrickablePart::class, 'rebrickable_part_id', 'id');
+    }
+
+    /**
+     * Every Rebrickable part the part is tied to, from the Rebrickable downloads or, with is_manual, by hand.
+     */
+    public function rebrickable_parts(): BelongsToMany
+    {
+        return $this->belongsToMany(RebrickablePart::class, 'part_rebrickable_part', 'part_id', 'rebrickable_part_id')
+            ->withPivot('is_manual');
     }
 
     #[Scope]

@@ -7,6 +7,7 @@ use App\Models\Part\Part;
 use App\Models\RebrickablePart;
 use App\Services\External\RebrickableCsv;
 use Illuminate\Contracts\Filesystem\FileNotFoundException;
+use Illuminate\Support\Collection;
 
 class Writer
 {
@@ -52,10 +53,12 @@ class Writer
     }
 
     /**
-     * Finds the imported Rebrickable part the way the API's ldraw_id lookup does: a part mapped to the
-     * LDraw number (the same number first, then the lowest), else a part with the same number.
+     * The imported Rebrickable parts the downloads tie to the part: those mapped to its LDraw number, else a
+     * part with the same number.
+     *
+     * @return Collection<int, RebrickablePart>
      */
-    public function findForPart(Part $part): ?RebrickablePart
+    public function findAllForPart(Part $part): Collection
     {
         $partNum = basename($part->filename, '.dat');
 
@@ -63,27 +66,34 @@ class Writer
             ->whereJsonContains('ldraw', $partNum)
             ->get();
 
-        return $mapped->firstWhere('number', $partNum)
-            ?? $mapped->sortBy('number', SORT_STRING)->first()
-            ?? RebrickablePart::where('is_local', false)->firstWhere('number', $partNum);
+        return $mapped->isNotEmpty()
+            ? $mapped
+            : RebrickablePart::where('is_local', false)->where('number', $partNum)->get();
     }
 
     /**
-     * Links the part to its Rebrickable part, leaving the existing link alone when nothing matches. A match
-     * replaces a link set by hand, as the Rebrickable data wins.
+     * Finds the imported Rebrickable part the way the API's ldraw_id lookup does: a part mapped to the
+     * LDraw number (the same number first, then the lowest), else a part with the same number.
      */
-    public function linkPart(Part $part): ?RebrickablePart
+    public function findForPart(Part $part): ?RebrickablePart
     {
-        $rb = $this->findForPart($part);
+        return static::preferredOf($this->findAllForPart($part), $part);
+    }
 
-        if (is_null($rb)) {
-            return null;
-        }
+    /**
+     * The Rebrickable part to prefer among those tied to the part: the one with the part's number, else the
+     * lowest numbered from the downloads, else the lowest numbered added by hand.
+     *
+     * @param Collection<int, RebrickablePart> $rbParts
+     * @param array<int, int> $manualIds those of $rbParts linked by hand
+     */
+    public static function preferredOf(Collection $rbParts, Part $part, array $manualIds = []): ?RebrickablePart
+    {
+        $partNum = basename($part->filename, '.dat');
+        $sorted = $rbParts->sortBy('number', SORT_STRING);
 
-        $part->rebrickable_part()->associate($rb);
-        $part->rebrickable_part_manual = false;
-        $part->save();
-
-        return $rb;
+        return $sorted->firstWhere('number', $partNum)
+            ?? $sorted->first(fn (RebrickablePart $rbPart): bool => !in_array($rbPart->id, $manualIds, true))
+            ?? $sorted->first();
     }
 }

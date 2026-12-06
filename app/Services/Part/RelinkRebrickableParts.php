@@ -3,7 +3,7 @@
 namespace App\Services\Part;
 
 use App\Models\Part\Part;
-use App\Services\RebrickablePart\Writer as RebrickablePartWriter;
+use App\Models\RebrickablePart;
 
 /**
  * Re-syncs official and unofficial parts after a Rebrickable import: relinks them, updates their external
@@ -14,7 +14,6 @@ class RelinkRebrickableParts
     protected const int CHUNK = 500;
 
     public function __construct(
-        protected RebrickablePartWriter $rebrickablePartWriter,
         protected RebrickableSync $rebrickableSync,
     ) {
     }
@@ -29,7 +28,7 @@ class RelinkRebrickableParts
         $count = 0;
 
         Part::canHaveRebrickablePart()
-            ->with('rebrickable_part')
+            ->with('rebrickable_parts')
             ->lazyById(self::CHUNK)
             ->filter(fn (Part $part) => $part->canSetRebrickablePart() && $this->needsSync($part, $changed))
             ->each(function (Part $part) use (&$count) {
@@ -45,10 +44,8 @@ class RelinkRebrickableParts
      */
     protected function needsSync(Part $part, array $changed): bool
     {
-        $current = $part->rebrickable_part;
-
         // Local sticker sheets are retried in case Rebrickable now lists the real sheet
-        if (!is_null($current) && (isset($changed[$current->id]) || $current->is_local)) {
+        if ($part->rebrickable_parts->contains(fn (RebrickablePart $rbPart): bool => isset($changed[$rbPart->id]) || $rbPart->is_local)) {
             return true;
         }
 
@@ -57,9 +54,6 @@ class RelinkRebrickableParts
             return false;
         }
 
-        $found = $this->rebrickablePartWriter->findForPart($part);
-
-        // A link set by hand gives way to any match, even the same part, which then clears the manual flag
-        return !is_null($found) && ($found->id !== $current?->id || $part->rebrickable_part_manual);
+        return $this->rebrickableSync->linksWouldChange($part, $this->rebrickableSync->findInDownloads($part));
     }
 }
