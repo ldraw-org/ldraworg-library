@@ -6,6 +6,7 @@ use App\Livewire\Dashboard\Admin\Pages\DocumentEditPage;
 use App\Models\Document\Document;
 use App\Models\Document\DocumentCategory;
 use App\Models\User;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Livewire;
@@ -217,3 +218,38 @@ it('cannot view a revision of another document', function () {
         ->call('viewRevision', $otherRevision->id)
         ->assertNotFound();
 });
+
+it('converts html content to markdown in the form without saving it', function () {
+    $document = Document::factory()->create(['content' => '<div class="old-cms"><h2>Colours</h2><p>Use <b>main</b> colours.</p></div>']);
+
+    Livewire::test(DocumentEditPage::class, ['document' => $document])
+        ->callAction(TestAction::make('convertHtml')->schemaComponent('content'))
+        ->assertSchemaStateSet([
+            'content' => "## Colours\n\nUse **main** colours.",
+            'revision_note' => 'Converted from HTML',
+        ]);
+
+    expect($document->refresh()->content)->toBe('<div class="old-cms"><h2>Colours</h2><p>Use <b>main</b> colours.</p></div>');
+});
+
+it('keeps a change note already entered when converting html', function () {
+    $document = Document::factory()->create(['content' => '<p>Text</p>']);
+
+    Livewire::test(DocumentEditPage::class, ['document' => $document])
+        ->fillForm(['revision_note' => 'Imported from the old site'])
+        ->callAction(TestAction::make('convertHtml')->schemaComponent('content'))
+        ->assertSchemaStateSet(['content' => 'Text', 'revision_note' => 'Imported from the old site']);
+});
+
+it('offers the html conversion only for html content', function (string $content, bool $offered) {
+    $document = Document::factory()->create(['content' => $content]);
+
+    $component = Livewire::test(DocumentEditPage::class, ['document' => $document]);
+
+    $offered
+        ? $component->assertSee('Convert HTML to Markdown')
+        : $component->assertDontSee('Convert HTML to Markdown');
+})->with([
+    'html' => ['<p>Use <b>main</b> colours.</p>', true],
+    'markdown' => ["## Colours\n\nUse **main** colours.", false],
+]);

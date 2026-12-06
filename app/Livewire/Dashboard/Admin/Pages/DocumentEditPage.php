@@ -8,6 +8,9 @@ use App\Models\Document\Document;
 use App\Models\Document\DocumentCategory;
 use App\Models\Document\DocumentRevision;
 use App\Services\Markdown\MarkdownService;
+use Filament\Actions\Action;
+use Filament\Actions\Concerns\InteractsWithActions;
+use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -28,9 +31,10 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
-class DocumentEditPage extends Component implements HasSchemas
+class DocumentEditPage extends Component implements HasActions, HasSchemas
 {
     use HasDocumentCategoryFormFields;
+    use InteractsWithActions;
     use InteractsWithSchemas;
 
     public ?Document $document = null;
@@ -106,6 +110,7 @@ class DocumentEditPage extends Component implements HasSchemas
                     ->extraInputAttributes(['class' => 'font-mono'])
                     ->required()
                     ->live(debounce: 750)
+                    ->hintAction($this->convertHtmlAction())
                     ->hidden(fn (Get $get): bool => $this->isLink($get)),
                 TextInput::make('content')
                     ->label('Link URL')
@@ -122,6 +127,25 @@ class DocumentEditPage extends Component implements HasSchemas
             ])
             ->model($this->document ?? Document::class)
             ->statePath('data');
+    }
+
+    /**
+     * Converts HTML pasted from the old CMS to Markdown in the form; nothing changes until the form is saved.
+     */
+    protected function convertHtmlAction(): Action
+    {
+        return Action::make('convertHtml')
+            ->label('Convert HTML to Markdown')
+            ->visible(fn (Get $get): bool => app(MarkdownService::class)->containsHtml($get('content') ?? ''))
+            ->requiresConfirmation()
+            ->modalDescription('The whole content is read as HTML, so any Markdown already in it is escaped. Tables with merged cells are kept as HTML. Nothing is saved until you save the document.')
+            ->action(function (Get $get, Set $set, MarkdownService $markdownService): void {
+                $this->authorize('manage', Document::class);
+                $set('content', $markdownService->convertHtml($get('content') ?? ''));
+                if (blank($get('revision_note'))) {
+                    $set('revision_note', 'Converted from HTML');
+                }
+            });
     }
 
     protected function isLink(Get $get): bool

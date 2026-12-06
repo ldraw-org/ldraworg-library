@@ -94,6 +94,51 @@ it('styles indented code and images', function () {
         ->toContain('class="max-w-full object-scale-down rounded"');
 });
 
+it('converts old cms html to markdown', function () {
+    $html = <<<'HTML'
+        <div class="content"><h2>Header</h2>
+        <p>The line is <strong>required</strong> in <span style="color:red">every</span> file.<script>alert(1)</script></p>
+        <pre>0 Name: 3001.dat</pre>
+        <ul><li><a href="https://www.ldraw.org/">LDraw</a></li></ul>
+        <table><tr><th>Meta</th></tr><tr><td>!LDRAW_ORG</td></tr></table></div>
+        HTML;
+
+    $markdown = app(MarkdownService::class)->convertHtml($html);
+
+    expect($markdown)->toBe(<<<'MARKDOWN'
+        ## Header
+
+        The line is **required** in every file.
+
+        ```
+        0 Name: 3001.dat
+        ```
+
+        - [LDraw](https://www.ldraw.org/)
+
+        | Meta |
+        |---|
+        | !LDRAW\_ORG |
+        MARKDOWN);
+});
+
+it('keeps tables with merged cells as html when converting', function () {
+    $html = "<p>Before</p><table>\n<tr><th colspan=\"2\">Both</th></tr>\n\n<tr><td><b>a</b></td><td>b</td></tr></table><p>After</p>";
+
+    $markdown = app(MarkdownService::class)->convertHtml($html);
+
+    expect($markdown)->toBe("Before\n\n<table>\n<tbody><tr><th colspan=\"2\">Both</th></tr>\n<tr><td><b>a</b></td><td>b</td></tr></tbody></table>\n\nAfter");
+});
+
+it('detects html block and wrapper tags', function (string $content, bool $expected) {
+    expect(app(MarkdownService::class)->containsHtml($content))->toBe($expected);
+})->with([
+    'paragraph' => ['<p>Text</p>', true],
+    'wrapper div' => ['<div class="x">Text</div>', true],
+    'markdown' => ["# Title\n\nSome *text*", false],
+    'markdown with inline html' => ['H<sub>2</sub>O and a<br>break', false],
+]);
+
 it('strips scripts and event handlers from the rendered html', function () {
     $markdown = "# Intro\n\n<script>alert(1)</script><img src=x onerror=alert(1)>";
 

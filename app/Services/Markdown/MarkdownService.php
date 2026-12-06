@@ -2,6 +2,7 @@
 
 namespace App\Services\Markdown;
 
+use Dom\HTMLDocument;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Str;
 use League\CommonMark\Extension\CommonMark\Node\Block\BlockQuote;
@@ -30,6 +31,8 @@ use League\CommonMark\GithubFlavoredMarkdownConverter;
 use League\CommonMark\Node\Block\Document;
 use League\CommonMark\Parser\MarkdownParser;
 use League\CommonMark\Renderer\HtmlRenderer;
+use League\HTMLToMarkdown\Converter\TableConverter;
+use League\HTMLToMarkdown\HtmlConverter;
 
 class MarkdownService
 {
@@ -55,6 +58,44 @@ class MarkdownService
             new HtmlString(Str::sanitizeHtml(trim((string) $renderer->renderDocument($document)))),
             new HtmlString(is_null($toc) ? '' : Str::sanitizeHtml($renderer->renderNodes([$toc]))),
         );
+    }
+
+    /**
+     * Whether the content has HTML block or wrapper tags, as pages copied from the old CMS do.
+     */
+    public function containsHtml(string $content): bool
+    {
+        return preg_match('/<\/?(?:p|div|h[1-6]|ul|ol|table|pre|blockquote|span|font)\b[^>]*>/i', $content) === 1;
+    }
+
+    /**
+     * Converts HTML to Markdown, dropping layout wrappers and keeping tags Markdown has no syntax for.
+     * Tables with merged cells cannot be written in Markdown, so they are kept as their original HTML.
+     */
+    public function convertHtml(string $html): string
+    {
+        $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        $keptTables = [];
+        foreach ($document->querySelectorAll('table') as $table) {
+            if ($table->parentElement?->closest('table') !== null || is_null($table->querySelector('[colspan], [rowspan]'))) {
+                continue;
+            }
+
+            $placeholder = 'keptTable' . bin2hex(random_bytes(8));
+            $keptTables[$placeholder] = preg_replace('/\n\s*\n/', "\n", $document->saveHtml($table));
+            $paragraph = $document->createElement('p');
+            $paragraph->textContent = $placeholder;
+            $table->replaceWith($paragraph);
+        }
+
+        $converter = new HtmlConverter([
+            'header_style' => 'atx',
+            'remove_nodes' => 'head script style',
+        ]);
+        $converter->getEnvironment()->addConverter(new UnwrapTagConverter());
+        $converter->getEnvironment()->addConverter(new TableConverter());
+
+        return strtr(trim($converter->convert($document->body?->innerHTML ?? '')), $keptTables);
     }
 
     /**

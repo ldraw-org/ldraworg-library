@@ -25,6 +25,7 @@
         "laravel/pulse": "^1.8.0",
         "laravel/tinker": "^3.0.2",
         "league/flysystem-aws-s3-v3": "^3.35.2",
+        "league/html-to-markdown": "^5.2",
         "livewire/livewire": "^4.3.5",
         "mailgun/mailgun-php": "^4.5.1",
         "markrogoyski/math-php": "^2.13",
