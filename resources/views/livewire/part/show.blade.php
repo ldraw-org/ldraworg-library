@@ -54,7 +54,6 @@
                 @endif
                 <x-filament-action-group :group="$this->externalSiteActionGroup()" />
             @endif
-            <x-filament-action :action="$this->updateRebrickableDataAction()" />
             <x-filament-action :action="$this->editRebrickableLinksAction()" />
         </div>
     @endif

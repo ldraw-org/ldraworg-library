@@ -241,20 +241,6 @@ class Show extends Component implements HasSchemas, HasActions
             ->record($this->part);
     }
 
-    public function updateRebrickableDataAction(): Action
-    {
-        return $this->buttonAction('updateRebrickableData')
-            ->action(function () {
-                app(RebrickableSync::class)->syncRebrickablePart($this->part);
-                $this->part->refresh();
-                $this->sendFilamentNotification('Rebrickable data refreshed');
-            })
-            ->icon(LibraryIcon::Refresh)
-            ->tooltip('Recheck site data from Rebrickable')
-            ->hiddenLabel()
-            ->visible(Auth::user()?->can('update', $this->part) ?? false);
-    }
-
     public function editRebrickableLinksAction(): Action
     {
         return $this->buttonAction('editRebrickableLinks')
