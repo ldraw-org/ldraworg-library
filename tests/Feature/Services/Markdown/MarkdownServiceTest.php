@@ -1,0 +1,81 @@
+<?php
+
+use App\Services\Markdown\MarkdownService;
+
+it('renders the table of contents apart from the body', function () {
+    $markdown = "# Intro\n\nText\n\n## Details\n\nMore text";
+
+    $document = app(MarkdownService::class)->parse($markdown, true);
+
+    expect((string) $document->toc)
+        ->toContain('<ul class="mx-6 my-0 text-sm space-y-4">')
+        ->toContain('<a class="underline decoration-dotted hover:decoration-solid" href="#content-intro">Intro</a>')
+        ->toContain('href="#content-details">Details</a>');
+    expect((string) $document->content)
+        ->toContain('id="content-details"')
+        ->toContain('<p>More text</p>')
+        ->not->toContain('mx-6 my-0');
+});
+
+it('builds the table of contents when the document ends inside an open block', function (string $ending) {
+    $markdown = "# Intro\n\n" . $ending;
+
+    $document = app(MarkdownService::class)->parse($markdown, true);
+
+    expect((string) $document->toc)->toContain('href="#content-intro"');
+    expect((string) $document->content)->not->toContain('[TOC]');
+})->with([
+    'unclosed code fence' => "```\ncode never closed",
+    'trailing html block' => "<div>\n<p>Legacy HTML</p>\n</div>",
+]);
+
+it('keeps an author written [TOC] line as body text', function () {
+    $markdown = "# Intro\n\n[TOC]\n\n## Details\n\nAfter";
+
+    $document = app(MarkdownService::class)->parse($markdown, true);
+
+    expect((string) $document->content)
+        ->toContain('<p>[TOC]</p>')
+        ->toContain('id="content-details"')
+        ->toContain('<p>After</p>');
+    expect((string) $document->toc)->not->toContain('After');
+});
+
+it('returns no table of contents when none is requested or there are no headings', function (string $markdown, bool $withToc) {
+    $document = app(MarkdownService::class)->parse($markdown, $withToc);
+
+    expect((string) $document->toc)->toBe('');
+})->with([
+    'not requested' => ["# Intro\n\nText", false],
+    'no headings' => ['Just text', true],
+]);
+
+it('points anchor links at the matching heading', function () {
+    $markdown = "## Part Names\n\n[names](#part-names) [elsewhere](#missing)";
+
+    $html = (string) app(MarkdownService::class)->parse($markdown)->content;
+
+    expect($html)
+        ->toContain('href="#content-part-names">names</a>')
+        ->toContain('href="#missing">elsewhere</a>');
+});
+
+it('opens only external links in a new tab', function () {
+    config(['app.url' => 'https://library.ldraw.org']);
+    $markdown = '[relative](/parts) [anchor](#x) [library](https://library.ldraw.org/parts) [external](https://example.com/page)';
+
+    $html = (string) app(MarkdownService::class)->parse($markdown)->content;
+
+    expect(substr_count($html, 'target="_blank"'))->toBe(1);
+    expect($html)->toMatch('#<a [^>]*target="_blank"[^>]*href="https://example\.com/page"#');
+});
+
+it('strips scripts and event handlers from the rendered html', function () {
+    $markdown = "# Intro\n\n<script>alert(1)</script><img src=x onerror=alert(1)>";
+
+    $document = app(MarkdownService::class)->parse($markdown, true);
+
+    expect((string) $document->content)
+        ->not->toContain('<script')
+        ->not->toContain('onerror');
+});

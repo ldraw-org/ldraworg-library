@@ -3,6 +3,7 @@
 namespace App\Services\Markdown;
 
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 use League\CommonMark\Extension\CommonMark\Node\Block\BlockQuote;
 use League\CommonMark\Extension\CommonMark\Node\Block\FencedCode;
 use League\CommonMark\Extension\CommonMark\Node\Block\Heading;
@@ -14,45 +15,89 @@ use League\CommonMark\Extension\CommonMark\Node\Inline\Emphasis;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Link;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Strong;
 use League\CommonMark\Extension\DefaultAttributes\DefaultAttributesExtension;
+use League\CommonMark\Extension\ExtensionInterface;
 use League\CommonMark\Extension\ExternalLink\ExternalLinkExtension;
+use League\CommonMark\Extension\HeadingPermalink\HeadingPermalink;
 use League\CommonMark\Extension\HeadingPermalink\HeadingPermalinkExtension;
+use League\CommonMark\Extension\TableOfContents\Node\TableOfContents;
 use League\CommonMark\Extension\TableOfContents\TableOfContentsExtension;
+use League\CommonMark\GithubFlavoredMarkdownConverter;
+use League\CommonMark\Node\Block\Document;
+use League\CommonMark\Parser\MarkdownParser;
+use League\CommonMark\Renderer\HtmlRenderer;
 
 class MarkdownService
 {
+    /**
+     * Prefix CommonMark puts on heading ids, so they cannot clash with ids in the page layout.
+     */
+    protected const string HEADING_ID_PREFIX = 'content';
+
     public function parse(string $content, bool $withToc = false): MarkdownDocument
     {
-        $markdown = $withToc ? $content . "\n[TOC]" : $content;
-
-        $html = (string) str($markdown)
-            ->markdown($this->getOptions(), $this->getExtensions($withToc))
-            ->sanitizeHtml();
-
-        // If no TOC was requested, or the extension didn't find headings
-        if (!$withToc || !str_contains($html, '<ul class="table-of-contents">')) {
-            return new MarkdownDocument(
-                new HtmlString($html),
-                new HtmlString('')
-            );
+        $environment = (new GithubFlavoredMarkdownConverter($this->getOptions()))->getEnvironment();
+        foreach ($this->getExtensions($withToc) as $extension) {
+            $environment->addExtension($extension);
         }
 
-        $tocStart = strpos($html, '<ul class="table-of-contents">');
-        $tocHtml  = substr($html, $tocStart);
-        $bodyHtml = str_replace($tocHtml, '', $html);
+        $document = (new MarkdownParser($environment))->parse($content);
+        $this->prefixHeadingAnchorLinks($document);
+        $toc = $this->detachToc($document);
+
+        $renderer = new HtmlRenderer($environment);
 
         return new MarkdownDocument(
-            new HtmlString(trim($bodyHtml)),
-            new HtmlString($this->styleToc($tocHtml)),
+            new HtmlString(Str::sanitizeHtml(trim((string) $renderer->renderDocument($document)))),
+            new HtmlString(is_null($toc) ? '' : Str::sanitizeHtml($renderer->renderNodes([$toc]))),
         );
     }
 
-    protected function styleToc(string $toc): string
+    /**
+     * Points links written as `#heading-slug` at the prefixed heading id, leaving other fragments alone.
+     */
+    protected function prefixHeadingAnchorLinks(Document $document): void
     {
-        return (string) str($toc)
-            ->replace('table-of-contents', 'mx-6 my-0 text-sm space-y-4')
-            ->replace('<a ', '<a class="underline decoration-dotted hover:decoration-solid" ');
+        $slugs = [];
+        $links = [];
+        foreach ($document->iterator() as $node) {
+            if ($node instanceof HeadingPermalink) {
+                $slugs[$node->getSlug()] = true;
+            } elseif ($node instanceof Link && str_starts_with($node->getUrl(), '#')) {
+                $links[] = $node;
+            }
+        }
+
+        foreach ($links as $link) {
+            $fragment = rawurldecode(substr($link->getUrl(), 1));
+            if (isset($slugs[$fragment])) {
+                $link->setUrl('#' . self::HEADING_ID_PREFIX . '-' . $fragment);
+            }
+        }
     }
 
+    /**
+     * Removes the generated table of contents from the document so it can be rendered on its own.
+     */
+    protected function detachToc(Document $document): ?TableOfContents
+    {
+        $toc = $document->firstChild();
+        if (!$toc instanceof TableOfContents) {
+            return null;
+        }
+
+        $toc->detach();
+        foreach ($toc->iterator() as $node) {
+            if ($node instanceof Link) {
+                $node->data->set('attributes/class', 'underline decoration-dotted hover:decoration-solid');
+            }
+        }
+
+        return $toc;
+    }
+
+    /**
+     * @return array<int, ExtensionInterface>
+     */
     protected function getExtensions(bool $withToc): array
     {
         $exts = [
@@ -67,9 +112,13 @@ class MarkdownService
 
         return $exts;
     }
+
+    /**
+     * @return array<string, mixed>
+     */
     protected function getOptions(): array
     {
-        return                     [
+        return [
             'default_attributes' => [
                 Heading::class => [
                     'class' => static function (Heading $node) {
@@ -115,11 +164,10 @@ class MarkdownService
                 ],
                 Link::class => [
                     'class' => 'text-sky-400 underline decoration-dotted hover:decoration-solid',
-                    'target' => '_blank',
                 ],
             ],
             'external_link' => [
-                'internal_hosts' => 'library.ldraw.org',
+                'internal_hosts' => parse_url(config('app.url'), PHP_URL_HOST),
                 'open_in_new_window' => true,
                 'html_class' => 'external-link',
                 'nofollow' => '',
@@ -128,14 +176,16 @@ class MarkdownService
             ],
             'heading_permalink' => [
                 'html_class' => 'heading-permalink',
+                'id_prefix' => self::HEADING_ID_PREFIX,
+                'fragment_prefix' => self::HEADING_ID_PREFIX,
                 'insert' => 'before',
                 'symbol' => '',
                 'title' => "Permalink",
             ],
             'table_of_contents' => [
-                'position' => 'placeholder',
+                'position' => 'top',
                 'normalize' => 'flat',
-                'placeholder' => '[TOC]'
+                'html_class' => 'mx-6 my-0 text-sm space-y-4',
             ],
         ];
     }

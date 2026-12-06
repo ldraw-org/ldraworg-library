@@ -15,7 +15,6 @@
 <strong class="font-bold"></strong>
 <a class="text-sky-400 underline decoration-dotted hover:decoration-solid" href=""></a>
 {{-- Table of contents dummy blocks --}}
-<div class="mx-6 my-0 text-sm mx-4 my-0 space-y-4">
-  <a class="underline decoration-dotted hover:decoration-solid"></a>
-  <ul><li></li></ul>
-</div>
+<ul class="mx-6 my-0 text-sm space-y-4">
+  <li><a class="underline decoration-dotted hover:decoration-solid"></a></li>
+</ul>
