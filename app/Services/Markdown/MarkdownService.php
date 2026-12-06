@@ -4,7 +4,6 @@ namespace App\Services\Markdown;
 
 use Dom\HTMLDocument;
 use Illuminate\Support\HtmlString;
-use Illuminate\Support\Str;
 use League\CommonMark\Extension\CommonMark\Node\Block\BlockQuote;
 use League\CommonMark\Extension\CommonMark\Node\Block\FencedCode;
 use League\CommonMark\Extension\CommonMark\Node\Block\Heading;
@@ -33,6 +32,10 @@ use League\CommonMark\Parser\MarkdownParser;
 use League\CommonMark\Renderer\HtmlRenderer;
 use League\HTMLToMarkdown\Converter\TableConverter;
 use League\HTMLToMarkdown\HtmlConverter;
+use Spatie\MediaLibrary\MediaCollections\Exceptions\FileNameNotAllowed;
+use Spatie\MediaLibrary\MediaCollections\FileAdder;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
+use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 
 class MarkdownService
 {
@@ -41,7 +44,10 @@ class MarkdownService
      */
     protected const string HEADING_ID_PREFIX = 'content';
 
-    public function parse(string $content, bool $withToc = false): MarkdownDocument
+    /**
+     * @param array<string, string> $images Image URLs keyed by the file names the content may use in place of a URL
+     */
+    public function parse(string $content, bool $withToc = false, array $images = []): MarkdownDocument
     {
         $environment = (new GithubFlavoredMarkdownConverter($this->getOptions()))->getEnvironment();
         foreach ($this->getExtensions($withToc) as $extension) {
@@ -50,14 +56,66 @@ class MarkdownService
 
         $document = (new MarkdownParser($environment))->parse($content);
         $this->prefixHeadingAnchorLinks($document);
+        $missingImages = $this->resolveImageFileNames($document, $images);
         $toc = $this->detachToc($document);
 
         $renderer = new HtmlRenderer($environment);
 
+        $sanitizer = $this->sanitizer();
+
         return new MarkdownDocument(
-            new HtmlString(Str::sanitizeHtml(trim((string) $renderer->renderDocument($document)))),
-            new HtmlString(is_null($toc) ? '' : Str::sanitizeHtml($renderer->renderNodes([$toc]))),
+            new HtmlString($sanitizer->sanitize(trim((string) $renderer->renderDocument($document)))),
+            new HtmlString(is_null($toc) ? '' : $sanitizer->sanitize($renderer->renderNodes([$toc]))),
+            $missingImages,
         );
+    }
+
+    /**
+     * Filament's shared sanitizer drops every id, which the heading anchors need, so documents use their own.
+     */
+    protected function sanitizer(): HtmlSanitizer
+    {
+        return new HtmlSanitizer(
+            (new HtmlSanitizerConfig())
+                ->allowSafeElements()
+                ->allowRelativeLinks()
+                ->allowRelativeMedias()
+                ->allowAttribute('id', 'a')
+                ->allowAttribute('class', '*')
+                ->allowAttribute('style', '*')
+                ->allowAttribute('width', 'img')
+                ->allowAttribute('height', 'img')
+                ->withMaxInputLength(500000),
+        );
+    }
+
+    /**
+     * Points images written as a bare file name at the matching uploaded image.
+     *
+     * @param array<string, string> $images
+     * @return array<int, string> the file names with no matching image
+     */
+    protected function resolveImageFileNames(Document $document, array $images): array
+    {
+        $missing = [];
+        foreach ($document->iterator() as $node) {
+            if (!$node instanceof Image) {
+                continue;
+            }
+
+            $fileName = rawurldecode($node->getUrl());
+            if ($fileName === '' || str_contains($fileName, '/') || !is_null(parse_url($fileName, PHP_URL_SCHEME))) {
+                continue;
+            }
+
+            if (isset($images[$fileName])) {
+                $node->setUrl($images[$fileName]);
+            } else {
+                $missing[] = $fileName;
+            }
+        }
+
+        return array_values(array_unique($missing));
     }
 
     /**
@@ -71,10 +129,18 @@ class MarkdownService
     /**
      * Converts HTML to Markdown, dropping layout wrappers and keeping tags Markdown has no syntax for.
      * Tables with merged cells cannot be written in Markdown, so they are kept as their original HTML.
+     * Images from the old CMS are pointed at their bare file name, to be uploaded with the document.
      */
     public function convertHtml(string $html): string
     {
         $document = HTMLDocument::createFromString($html, LIBXML_NOERROR);
+        foreach ($document->querySelectorAll('img[src]') as $image) {
+            $fileName = $this->oldCmsImageFileName($image->getAttribute('src') ?? '');
+            if (!is_null($fileName)) {
+                $image->setAttribute('src', $fileName);
+            }
+        }
+
         $keptTables = [];
         foreach ($document->querySelectorAll('table') as $table) {
             if ($table->parentElement?->closest('table') !== null || is_null($table->querySelector('[colspan], [rowspan]'))) {
@@ -96,6 +162,30 @@ class MarkdownService
         $converter->getEnvironment()->addConverter(new TableConverter());
 
         return strtr(trim($converter->convert($document->body?->innerHTML ?? '')), $keptTables);
+    }
+
+    /**
+     * The file name an old CMS image is uploaded under, named as MediaLibrary stores it, or null for other images.
+     */
+    protected function oldCmsImageFileName(string $src): ?string
+    {
+        $url = parse_url($src);
+        $host = strtolower($url['host'] ?? '');
+        $scheme = strtolower($url['scheme'] ?? '');
+        if (!in_array($host, ['', 'ldraw.org', 'www.ldraw.org'], true) || !in_array($scheme, ['', 'http', 'https'], true)) {
+            return null;
+        }
+
+        $fileName = rawurldecode(basename($url['path'] ?? ''));
+        if ($fileName === '') {
+            return null;
+        }
+
+        try {
+            return app(FileAdder::class)->defaultSanitizer($fileName);
+        } catch (FileNameNotAllowed) {
+            return null;
+        }
     }
 
     /**

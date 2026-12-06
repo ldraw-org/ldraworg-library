@@ -92,7 +92,7 @@ class JoinLdraw extends Component implements HasSchemas
             return [];
         }
 
-        $content = app(MarkdownService::class)->parse($document->content)->content;
+        $content = app(MarkdownService::class)->parse($document->content, false, $document->imageUrls())->content;
 
         return [
             Step::make('Read ' . $document->title)

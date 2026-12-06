@@ -12,6 +12,7 @@ use Filament\Actions\Action;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -112,6 +113,13 @@ class DocumentEditPage extends Component implements HasActions, HasSchemas
                     ->live(debounce: 750)
                     ->hintAction($this->convertHtmlAction())
                     ->hidden(fn (Get $get): bool => $this->isLink($get)),
+                SpatieMediaLibraryFileUpload::make('images')
+                    ->collection('images')
+                    ->multiple()
+                    ->preserveFilenames()
+                    ->acceptedFileTypes(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+                    ->helperText('Use an image in the content by its file name, e.g. ![Quad winding](quad.png). Uploading a file with the same name replaces the image when the document is saved.')
+                    ->hidden(fn (Get $get): bool => $this->isLink($get)),
                 TextInput::make('content')
                     ->label('Link URL')
                     ->rules(['url:http,https'])
@@ -163,6 +171,7 @@ class DocumentEditPage extends Component implements HasActions, HasSchemas
             $this->document->fill($data);
             $this->document->revisionNote = $note;
             $this->document->save();
+            $this->saveImages($this->document);
             if (!$this->document->wasChanged(DocumentRevision::SNAPSHOT_ATTRIBUTES) && !is_null($note)) {
                 Notification::make()
                     ->title('Document saved without a history entry')
@@ -183,12 +192,23 @@ class DocumentEditPage extends Component implements HasActions, HasSchemas
         $document = new Document([...$data, 'order' => Document::nextOrder()]);
         $document->revisionNote = $note;
         $document->save();
-        $this->form->model($document)->saveRelationships();
+        $this->form->model($document);
+        $this->saveImages($document);
         Notification::make()
             ->title('Document created')
             ->success()
             ->send();
         $this->redirectRoute('admin.documents.edit', $document);
+    }
+
+    /**
+     * Stores uploaded images, drops the ones a same-named upload replaced and reloads the upload field.
+     */
+    protected function saveImages(Document $document): void
+    {
+        $this->form->saveRelationships();
+        $document->removeReplacedImages();
+        $this->form->loadStateFromRelationships(shouldHydrate: true);
     }
 
     /**
@@ -267,11 +287,12 @@ class DocumentEditPage extends Component implements HasActions, HasSchemas
     {
         $viewingRevision = is_null($this->viewingRevisionId) ? null : $this->findRevision($this->viewingRevisionId);
         $preview = $this->previewDocument($viewingRevision?->attributesToArray() ?? $this->data);
-        $content = $preview->type == DocumentType::Link ? '' : $markdownService->parse($preview->content)->content;
+        $parsed = $preview->type == DocumentType::Link ? null : $markdownService->parse($preview->content, false, $this->document?->imageUrls() ?? []);
 
         return view('livewire.dashboard.admin.pages.document-edit-page', [
             'preview' => $preview,
-            'previewContent' => $content,
+            'previewContent' => $parsed?->content ?? '',
+            'missingImages' => $parsed?->missingImages ?? [],
             'viewingRevision' => $viewingRevision,
         ]);
     }

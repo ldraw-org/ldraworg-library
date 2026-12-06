@@ -130,6 +130,29 @@ it('keeps tables with merged cells as html when converting', function () {
     expect($markdown)->toBe("Before\n\n<table>\n<tbody><tr><th colspan=\"2\">Both</th></tr>\n<tr><td><b>a</b></td><td>b</td></tr></tbody></table>\n\nAfter");
 });
 
+it('points old cms images at their bare file name when converting', function () {
+    $html = '<p><img src="https://www.ldraw.org/uploads/images/Articles/Sticker%20orientation.PNG" alt="Orientation">'
+        . '<img src="/uploads/quad.png" alt="Quad">'
+        . '<img src="https://example.com/photo.png" alt="Elsewhere"></p>';
+
+    $markdown = app(MarkdownService::class)->convertHtml($html);
+
+    expect($markdown)->toBe('![Orientation](Sticker-orientation.PNG)![Quad](quad.png)![Elsewhere](https://example.com/photo.png)');
+});
+
+it('points images written as a file name at the uploaded image', function () {
+    $markdown = '![Quad](quad.png) ![Missing](bowtie.png) ![Missing again](bowtie.png) ![Remote](https://example.com/a.png) ![Local](/images/a.png)';
+
+    $document = app(MarkdownService::class)->parse($markdown, false, ['quad.png' => 'https://library.test/media/1/quad.png']);
+
+    expect((string) $document->content)
+        ->toContain('src="https://library.test/media/1/quad.png"')
+        ->toContain('src="bowtie.png"')
+        ->toContain('src="https://example.com/a.png"')
+        ->toContain('src="/images/a.png"');
+    expect($document->missingImages)->toBe(['bowtie.png']);
+});
+
 it('detects html block and wrapper tags', function (string $content, bool $expected) {
     expect(app(MarkdownService::class)->containsHtml($content))->toBe($expected);
 })->with([

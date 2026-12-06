@@ -67,6 +67,18 @@
                     <a class="underline decoration-dotted hover:decoration-solid break-all" href="{{ $preview->content }}" target="_blank">{{ $preview->content }}</a>
                 </p>
             @else
+                @if ($missingImages !== [])
+                    <x-message compact icon type="warning">
+                        <x-slot:header>
+                            These images are not uploaded yet
+                        </x-slot:header>
+                        <ul>
+                            @foreach ($missingImages as $fileName)
+                                <li wire:key="missing-image-{{ $loop->iteration }}">{{ $fileName }}</li>
+                            @endforeach
+                        </ul>
+                    </x-message>
+                @endif
                 <h1 class="py-2 font-bold text-4xl">{{ $preview->title . ($preview->draft ? ' (Draft)' : '') }}</h1>
                 <x-document.body :document="$preview" :content="$previewContent" />
             @endif

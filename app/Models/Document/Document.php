@@ -11,13 +11,18 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Spatie\Image\Enums\Fit;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 #[ObservedBy(DocumentObserver::class)]
 #[Unguarded]
-class Document extends Model
+class Document extends Model implements HasMedia
 {
     use HasOrder;
     use HasFactory;
+    use InteractsWithMedia;
 
     protected $with = [
         'category'
@@ -62,4 +67,40 @@ class Document extends Model
         return $this->hasMany(DocumentRevision::class, 'document_id', 'id')->latest('id');
     }
 
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection('images')
+            ->acceptsMimeTypes(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+            ->registerMediaConversions(function (Media $media) {
+                $this->addMediaConversion('web')
+                    ->keepOriginalImageFormat()
+                    ->fit(Fit::Max, 1200, 10000);
+            });
+    }
+
+    /**
+     * URLs of the document's images keyed by file name, as Markdown refers to them.
+     *
+     * @return array<string, string>
+     */
+    public function imageUrls(): array
+    {
+        return $this->getMedia('images')
+            ->mapWithKeys(fn (Media $media): array => [$media->file_name => $media->getAvailableUrl(['web'])])
+            ->all();
+    }
+
+    /**
+     * Deletes images that a later upload with the same file name replaced.
+     */
+    public function removeReplacedImages(): void
+    {
+        $this->media()
+            ->where('collection_name', 'images')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('file_name')
+            ->each(fn ($sameName) => $sameName->skip(1)->each->delete());
+        $this->unsetRelation('media');
+    }
 }

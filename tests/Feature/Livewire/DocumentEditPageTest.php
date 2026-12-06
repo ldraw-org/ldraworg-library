@@ -8,7 +8,10 @@ use App\Models\Document\DocumentCategory;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
@@ -239,6 +242,32 @@ it('keeps a change note already entered when converting html', function () {
         ->fillForm(['revision_note' => 'Imported from the old site'])
         ->callAction(TestAction::make('convertHtml')->schemaComponent('content'))
         ->assertSchemaStateSet(['content' => 'Text', 'revision_note' => 'Imported from the old site']);
+});
+
+it('stores uploaded images and shows them in the preview', function () {
+    Queue::fake();
+    Storage::fake(config('media-library.disk_name'));
+    $document = Document::factory()->create(['content' => '![Quad winding](quad.png)']);
+
+    $component = Livewire::test(DocumentEditPage::class, ['document' => $document])
+        ->assertSee('These images are not uploaded yet')
+        ->fillForm(['images' => [UploadedFile::fake()->image('quad.png')]])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $image = $document->refresh()->getFirstMedia('images');
+    expect($image->file_name)->toBe('quad.png');
+    $component->assertSeeHtml('src="' . strtok($image->getUrl(), '?'))
+        ->assertDontSee('These images are not uploaded yet');
+});
+
+it('lists images the content uses that are not uploaded', function () {
+    $document = Document::factory()->create(['content' => "![Quad winding](quad.png)\n\n![Bow tie](bowtie.png)"]);
+
+    Livewire::test(DocumentEditPage::class, ['document' => $document])
+        ->assertSee('These images are not uploaded yet')
+        ->assertSee('quad.png')
+        ->assertSee('bowtie.png');
 });
 
 it('offers the html conversion only for html content', function (string $content, bool $offered) {
