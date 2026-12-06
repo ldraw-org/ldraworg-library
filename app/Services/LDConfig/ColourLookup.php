@@ -25,19 +25,27 @@ class ColourLookup
     }
 
     /**
-     * @return array<int, string> colour swatch label HTML keyed by code
+     * Every colour ordered by code, as plain data for display.
+     *
+     * @return array<int, array{code: int, name: string, value: string, edge: string, alpha: ?int, luminance: ?int, material: ?string, is_light: bool, edge_is_light: bool}> keyed by code
      */
-    public function options(): array
+    public function definitions(): array
     {
         return $this->cache->remember(
-            CacheKey::LdrawColourOptions,
-            fn () => LdrawColour::select('id', 'code', 'name', 'value')
-                ->orderBy('code')
+            CacheKey::LdrawColourDefinitions,
+            fn () => LdrawColour::orderBy('code')
                 ->get()
-                ->mapWithKeys(
-                    fn (LdrawColour $color) =>
-                    [$color->code => "<span class=\"{$color->labelTextColor()} rounded px-2 py-1\" style=\"background-color: {$color->value}\">{$color->code} - {$color->name}</span>"]
-                )
+                ->mapWithKeys(fn (LdrawColour $colour) => [$colour->code => [
+                    'code' => $colour->code,
+                    'name' => $colour->name,
+                    'value' => $colour->value,
+                    'edge' => $colour->edge,
+                    'alpha' => $colour->alpha,
+                    'luminance' => $colour->luminance,
+                    'material' => $colour->materialDefinition(),
+                    'is_light' => $colour->isLight(),
+                    'edge_is_light' => $colour->isEdgeLight(),
+                ]])
                 ->all()
         );
     }

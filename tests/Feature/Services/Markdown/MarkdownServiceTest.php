@@ -1,7 +1,11 @@
 <?php
 
 use App\Enums\PartCategory;
+use App\Models\LdrawColour;
 use App\Services\Markdown\MarkdownService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+
+uses(RefreshDatabase::class);
 
 it('renders the table of contents apart from the body', function () {
     $markdown = "# Intro\n\nText\n\n## Details\n\nMore text";
@@ -183,11 +187,44 @@ it('leaves unknown tags and tags in text or code as written', function (string $
         ->toContain($expected)
         ->not->toContain('<li>Animal</li>');
 })->with([
-    'unknown tag' => ['{{ colours }}', '<p>{{ colours }}</p>'],
+    'unknown tag' => ['{{ unknown }}', '<p>{{ unknown }}</p>'],
     'inside a sentence' => ['See {{ categories }} here', '<p>See {{ categories }} here</p>'],
     'fenced code' => ["```\n{{ categories }}\n```", '{{ categories }}'],
     'indented code' => ['    {{ categories }}', '{{ categories }}'],
 ]);
+
+it('replaces a colours tag with the colour definitions ordered by code', function () {
+    LdrawColour::factory()->create([
+        'code' => 114, 'name' => 'Glitter_Trans_Dark_Pink', 'value' => '#DF6695', 'edge' => '#B9275F', 'alpha' => 128,
+        'glitter' => true, 'material_value' => '#B92790', 'material_fraction' => 0.17, 'material_vfraction' => 0.2, 'material_size' => 1,
+    ]);
+    LdrawColour::factory()->create(['code' => 0, 'name' => 'Black', 'value' => '#1B2A34', 'edge' => '#808080']);
+    LdrawColour::factory()->create(['code' => 21, 'name' => 'Glow_In_Dark_Opaque', 'value' => '#E0FFB0', 'edge' => '#B8FF4D', 'alpha' => 245, 'luminance' => 15]);
+    LdrawColour::factory()->create(['code' => 383, 'name' => 'Chrome_Silver', 'value' => '#E0E0E0', 'edge' => '#A4A4A4', 'chrome' => true]);
+
+    $html = (string) app(MarkdownService::class)->parse("{{ colours }}")->content;
+
+    expect($html)
+        ->toContain('<div class="overflow-x-auto"><table class="border border-gray-200 rounded-lg w-full"><thead class="border-b-2 border-b-black"><tr>')
+        ->toContain('<th class="p-2 bg-gray-200 font-bold text-left whitespace-nowrap">0 !COLOUR</th>')
+        ->toContain('<th class="p-2 bg-gray-200 font-bold text-left">v</th>')
+        ->toContain('<td class="p-2">Black</td><td class="p-2 whitespace-nowrap">CODE 0</td><td class="p-2">VALUE</td>'
+            . '<td class="p-2 text-gray-50" style="background: #1B2A34;">#1B2A34</td><td class="p-2">EDGE</td>'
+            . '<td class="p-2 text-gray-950" style="background: #808080;">#808080</td>'
+            . '<td class="p-2 whitespace-nowrap"></td><td class="p-2 whitespace-nowrap"></td><td class="p-2"></td>')
+        ->toContain('<td class="p-2 whitespace-nowrap">ALPHA 245</td><td class="p-2 whitespace-nowrap">LUMINANCE 15</td>')
+        ->toContain('<td class="p-2">CHROME</td>')
+        ->toContain('<td class="p-2">MATERIAL GLITTER VALUE #B92790 FRACTION 0.17 VFRACTION 0.2 SIZE 1</td>')
+        ->toMatch('/CODE 0<.*CODE 21<.*CODE 114<.*CODE 383</s');
+});
+
+it('renders a colours tag with no colours as an empty table', function () {
+    $html = (string) app(MarkdownService::class)->parse("{{ colours }}")->content;
+
+    expect($html)
+        ->toContain('<th class="p-2 bg-gray-200 font-bold text-left whitespace-nowrap">[MATERIAL]</th>')
+        ->toContain('<tbody class="divide-y"></tbody>');
+});
 
 it('strips scripts and event handlers from the rendered html', function () {
     $markdown = "# Intro\n\n<script>alert(1)</script><img src=x onerror=alert(1)>";

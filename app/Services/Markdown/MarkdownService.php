@@ -3,6 +3,7 @@
 namespace App\Services\Markdown;
 
 use App\Services\Markdown\Extensions\CategoryList\CategoryListExtension;
+use App\Services\Markdown\Extensions\ColourTable\ColourTableExtension;
 use Dom\HTMLDocument;
 use Illuminate\Support\HtmlString;
 use League\CommonMark\Extension\CommonMark\Node\Block\BlockQuote;
@@ -44,6 +45,15 @@ class MarkdownService
      * Prefix CommonMark puts on heading ids, so they cannot clash with ids in the page layout.
      */
     protected const string HEADING_ID_PREFIX = 'content';
+
+    /**
+     * Table classes shared by Markdown tables and the tables the custom tags render.
+     */
+    protected const string TABLE_CLASS = 'border border-gray-200 rounded-lg w-full';
+    protected const string TABLE_HEAD_CLASS = 'border-b-2 border-b-black';
+    protected const string TABLE_BODY_CLASS = 'divide-y';
+    protected const string TABLE_CELL_CLASS = 'p-2';
+    protected const string TABLE_HEADER_CELL_CLASS = 'p-2 bg-gray-200 font-bold';
 
     /**
      * @param array<string, string> $images Image URLs keyed by the file names the content may use in place of a URL
@@ -244,6 +254,7 @@ class MarkdownService
             new HeadingPermalinkExtension(),
             new DefaultAttributesExtension(),
             new CategoryListExtension(),
+            new ColourTableExtension(),
         ];
 
         if ($withToc) {
@@ -297,18 +308,18 @@ class MarkdownService
                     'class' => 'whitespace-pre-wrap wrap-break-word font-mono',
                 ],
                 Table::class => [
-                    'class' => 'border border-gray-200 rounded-lg w-full',
+                    'class' => self::TABLE_CLASS,
                 ],
                 TableSection::class => [
-                    'class' => static fn (TableSection $node): string => $node->isHead() ? 'border-b-2 border-b-black' : 'divide-y',
+                    'class' => static fn (TableSection $node): string => $node->isHead() ? self::TABLE_HEAD_CLASS : self::TABLE_BODY_CLASS,
                 ],
                 TableCell::class => [
                     'class' => static function (TableCell $node): string {
                         if ($node->getType() === TableCell::TYPE_DATA) {
-                            return 'p-2';
+                            return self::TABLE_CELL_CLASS;
                         }
 
-                        return 'p-2 bg-gray-200 font-bold' . (is_null($node->getAlign()) ? ' text-left' : '');
+                        return self::TABLE_HEADER_CELL_CLASS . (is_null($node->getAlign()) ? ' text-left' : '');
                     },
                 ],
                 Image::class => [
@@ -345,6 +356,17 @@ class MarkdownService
             ],
             'category_list' => [
                 'html_class' => 'pl-6 list-disc columns-2 md:columns-4',
+            ],
+            'colour_table' => [
+                'wrapper_class' => 'overflow-x-auto',
+                'html_class' => self::TABLE_CLASS,
+                'head_class' => self::TABLE_HEAD_CLASS,
+                'body_class' => self::TABLE_BODY_CLASS,
+                'header_cell_class' => self::TABLE_HEADER_CELL_CLASS . ' text-left',
+                'cell_class' => self::TABLE_CELL_CLASS,
+                'single_line_class' => 'whitespace-nowrap',
+                'light_text_class' => 'text-gray-950',
+                'dark_text_class' => 'text-gray-50',
             ],
             'table_of_contents' => [
                 'position' => 'top',
