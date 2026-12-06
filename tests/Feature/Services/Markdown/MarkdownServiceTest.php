@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\PartCategory;
 use App\Services\Markdown\MarkdownService;
 
 it('renders the table of contents apart from the body', function () {
@@ -160,6 +161,32 @@ it('detects html block and wrapper tags', function (string $content, bool $expec
     'wrapper div' => ['<div class="x">Text</div>', true],
     'markdown' => ["# Title\n\nSome *text*", false],
     'markdown with inline html' => ['H<sub>2</sub>O and a<br>break', false],
+]);
+
+it('replaces a categories tag with every part category in categories.txt order', function (string $tag) {
+    $html = (string) app(MarkdownService::class)->parse("Allowed:\n\n{$tag}\n\nAfter")->content;
+
+    $items = array_map(fn (PartCategory $category): string => '<li>' . e($category->value) . '</li>', PartCategory::cases());
+    expect($html)
+        ->toContain('<ul class="pl-6 list-disc columns-2 md:columns-4">' . implode('', $items) . '</ul>')
+        ->toContain('<p>After</p>')
+        ->not->toContain('{{');
+})->with([
+    'spaced' => '{{ categories }}',
+    'unspaced' => '{{categories}}',
+]);
+
+it('leaves unknown tags and tags in text or code as written', function (string $markdown, string $expected) {
+    $html = (string) app(MarkdownService::class)->parse($markdown)->content;
+
+    expect($html)
+        ->toContain($expected)
+        ->not->toContain('<li>Animal</li>');
+})->with([
+    'unknown tag' => ['{{ colours }}', '<p>{{ colours }}</p>'],
+    'inside a sentence' => ['See {{ categories }} here', '<p>See {{ categories }} here</p>'],
+    'fenced code' => ["```\n{{ categories }}\n```", '{{ categories }}'],
+    'indented code' => ['    {{ categories }}', '{{ categories }}'],
 ]);
 
 it('strips scripts and event handlers from the rendered html', function () {

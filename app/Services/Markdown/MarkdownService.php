@@ -2,6 +2,7 @@
 
 namespace App\Services\Markdown;
 
+use App\Services\Markdown\Extensions\CategoryList\CategoryListExtension;
 use Dom\HTMLDocument;
 use Illuminate\Support\HtmlString;
 use League\CommonMark\Extension\CommonMark\Node\Block\BlockQuote;
@@ -242,6 +243,7 @@ class MarkdownService
             new ExternalLinkExtension(),
             new HeadingPermalinkExtension(),
             new DefaultAttributesExtension(),
+            new CategoryListExtension(),
         ];
 
         if ($withToc) {
@@ -340,6 +342,9 @@ class MarkdownService
                 'insert' => 'before',
                 'symbol' => '',
                 'title' => "Permalink",
+            ],
+            'category_list' => [
+                'html_class' => 'pl-6 list-disc columns-2 md:columns-4',
             ],
             'table_of_contents' => [
                 'position' => 'top',
