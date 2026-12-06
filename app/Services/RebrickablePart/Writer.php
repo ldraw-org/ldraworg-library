@@ -69,7 +69,8 @@ class Writer
     }
 
     /**
-     * Links the part to its Rebrickable part, leaving the existing link alone when nothing matches.
+     * Links the part to its Rebrickable part, leaving the existing link alone when nothing matches. A match
+     * replaces a link set by hand, as the Rebrickable data wins.
      */
     public function linkPart(Part $part): ?RebrickablePart
     {
@@ -80,6 +81,7 @@ class Writer
         }
 
         $part->rebrickable_part()->associate($rb);
+        $part->rebrickable_part_manual = false;
         $part->save();
 
         return $rb;

@@ -69,4 +69,12 @@ class PartPolicy
             $user->can(Permission::PartDelete);
     }
 
+    /**
+     * Linking a part to a Rebrickable part by hand, for parts the Rebrickable downloads do not match.
+     */
+    public function linkRebrickable(User $user): bool
+    {
+        return !$this->settings->tracker_locked &&
+            $user->can(Permission::RebrickablePartLink);
+    }
 }

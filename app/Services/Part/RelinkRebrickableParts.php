@@ -59,6 +59,7 @@ class RelinkRebrickableParts
 
         $found = $this->rebrickablePartWriter->findForPart($part);
 
-        return !is_null($found) && $found->id !== $current?->id;
+        // A link set by hand gives way to any match, even the same part, which then clears the manual flag
+        return !is_null($found) && ($found->id !== $current?->id || $part->rebrickable_part_manual);
     }
 }

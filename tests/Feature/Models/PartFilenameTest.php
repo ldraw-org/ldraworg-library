@@ -2,6 +2,7 @@
 
 use App\Models\Part\Part;
 use App\Models\Part\PartRelease;
+use App\Models\RebrickablePart;
 use App\Services\Part\Release\PartReleaser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -48,4 +49,19 @@ it('keeps the official filename when a fix is released', function () {
         ->and($official->fresh())
         ->filename->toBe('parts/3001.dat')
         ->description->toBe('Brick 2 x 4 fixed');
+});
+
+it('keeps the official part\'s Rebrickable link when the released fix has none', function () {
+    $rbPart = RebrickablePart::create(['number' => '3001pr9999', 'name' => 'Chosen']);
+    $official = Part::factory()->official()->withFix()->create([
+        'filename' => 'parts/3001.dat',
+        'rebrickable_part_id' => $rbPart->id,
+        'rebrickable_part_manual' => true,
+    ]);
+
+    invade(app(PartReleaser::class))->releaseFix($official->unofficial_part->fresh(), PartRelease::factory()->create());
+
+    expect($official->fresh())
+        ->rebrickable_part_id->toBe($rbPart->id)
+        ->rebrickable_part_manual->toBeTrue();
 });

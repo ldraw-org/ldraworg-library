@@ -52,6 +52,8 @@ enum Permission: string
 
     case PartKeywordsManage = 'keywords.manage';
 
+    case RebrickablePartLink = 'rebrickable-part.link';
+
     case ReviewSummaryManage = 'review-summary.manage';
 
     case RoleManage = 'role.manage';

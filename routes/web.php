@@ -24,6 +24,7 @@ use App\Livewire\Dashboard\Admin\Pages\DocumentManagePage;
 use App\Livewire\Dashboard\Admin\Pages\LdconfigEdit;
 use App\Livewire\Dashboard\Admin\Pages\LibrarySettingsPage;
 use App\Livewire\Dashboard\Admin\Pages\PartKeywordManagePage;
+use App\Livewire\Dashboard\Admin\Pages\RebrickablePartLinkPage;
 use App\Livewire\Dashboard\Admin\Pages\PartReleaseManagePage;
 use App\Livewire\Dashboard\Admin\Pages\ReviewSummaryManagePage;
 use App\Livewire\Dashboard\Admin\Pages\RoleManagePage;
@@ -167,6 +168,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     Route::get('/documents/{document:id}/edit', DocumentEditPage::class)->name('documents.edit');
     Route::get('/document-categories', DocumentCategoryManagePage::class)->name('document-categories.index');
     Route::get('/part-keywords', PartKeywordManagePage::class)->name('part-keywords.index');
+    Route::get('/rebrickable-parts', RebrickablePartLinkPage::class)->name('rebrickable-parts.index');
     Route::get('/part-releases', PartReleaseManagePage::class)->name('part-releases.index');
     Route::get('/settings', LibrarySettingsPage::class)->name('settings.index');
     Route::get('/ldconfig', LdconfigEdit::class)->name('ldconfig.index');

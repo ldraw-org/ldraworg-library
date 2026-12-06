@@ -131,3 +131,42 @@ it('re-syncs unofficial parts without marking them minor edits', function () {
         ->and(keywordsOf($part))->toBe(['Bricklink 4000pb01', 'Rebrickable 4000pr0001'])
         ->and($part->has_minor_edit)->toBeFalse();
 });
+
+it('keeps a link set by hand while the downloads do not match the part', function () {
+    $manual = RebrickablePart::create(['number' => '973pr9999', 'name' => 'Chosen', 'bricklink' => ['973pb999']]);
+    $part = relinkPart('973p999', $manual);
+    $part->update(['rebrickable_part_manual' => true]);
+
+    $count = app(RelinkRebrickableParts::class)->handle([]);
+
+    expect($count)->toBe(0)
+        ->and($part->fresh())
+        ->rebrickable_part_id->toBe($manual->id)
+        ->rebrickable_part_manual->toBeTrue();
+});
+
+it('replaces a link set by hand once the downloads match the part', function (bool $sameAsManual) {
+    $manual = RebrickablePart::create(['number' => '973pr9998', 'name' => 'Chosen', 'ldraw' => $sameAsManual ? ['973p998'] : []]);
+    $mapped = $sameAsManual ? $manual : RebrickablePart::create(['number' => '973pr0998', 'name' => 'Mapped', 'ldraw' => ['973p998']]);
+    $part = relinkPart('973p998', $manual);
+    $part->update(['rebrickable_part_manual' => true]);
+
+    $count = app(RelinkRebrickableParts::class)->handle([]);
+
+    expect($count)->toBe(1)
+        ->and($part->fresh())
+        ->rebrickable_part_id->toBe($mapped->id)
+        ->rebrickable_part_manual->toBeFalse();
+})->with(['a different part' => false, 'the same part' => true]);
+
+it('keeps a sticker sheet set by hand when only a local placeholder matches', function () {
+    $sheet = RebrickablePart::create(['number' => '191907', 'name' => 'Chosen sheet', 'rb_part_category_id' => 58]);
+    $sticker = relinkPart('191905a', $sheet, category: PartCategory::Sticker);
+    $sticker->update(['rebrickable_part_manual' => true]);
+
+    app(RelinkRebrickableParts::class)->handle([$sheet->id]);
+
+    expect($sticker->fresh())
+        ->rebrickable_part_id->toBe($sheet->id)
+        ->rebrickable_part_manual->toBeTrue();
+});

@@ -127,9 +127,13 @@ class PartReleaser
             'cmdline' => $part->cmdline,
             'help' => $part->help,
             'header' => $part->header,
-            'rebrickable_part_id' => $part->rebrickable_part_id,
             'preview' => $part->preview,
         ]);
+        // A fix the Rebrickable data does not match keeps the official part's link, which may have been set by hand
+        if (!is_null($part->rebrickable_part_id)) {
+            $officialPart->rebrickable_part_id = $part->rebrickable_part_id;
+            $officialPart->rebrickable_part_manual = $part->rebrickable_part_manual;
+        }
         // Before anything saves the part: an official body only changes while its new release is unsaved
         $officialPart->setBody($part->body);
         $officialPart->setSubparts($part->subparts);
