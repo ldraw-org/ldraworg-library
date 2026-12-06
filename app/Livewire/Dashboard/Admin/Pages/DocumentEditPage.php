@@ -31,6 +31,7 @@ use Illuminate\Validation\Rules\Unique;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 class DocumentEditPage extends Component implements HasActions, HasSchemas
 {
@@ -116,9 +117,9 @@ class DocumentEditPage extends Component implements HasActions, HasSchemas
                 SpatieMediaLibraryFileUpload::make('images')
                     ->collection('images')
                     ->multiple()
-                    ->preserveFilenames()
                     ->acceptedFileTypes(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
-                    ->helperText('Use an image in the content by its file name, e.g. ![Quad winding](quad.png). Uploading a file with the same name replaces the image when the document is saved.')
+                    ->saveUploadedFileUsing(fn (TemporaryUploadedFile $file, Document $record): string => $record->addImage($file->getRealPath(), $file->getClientOriginalName())->uuid)
+                    ->helperText('Images are stored as optimized PNGs. Use one in the content by its name with a .png extension, e.g. ![Quad winding](quad.png) for quad.jpg. Uploading a file with the same name replaces the image when the document is saved.')
                     ->hidden(fn (Get $get): bool => $this->isLink($get)),
                 TextInput::make('content')
                     ->label('Link URL')

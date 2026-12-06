@@ -11,10 +11,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 use Spatie\Image\Enums\Fit;
+use Spatie\Image\Image;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
+use Spatie\TemporaryDirectory\TemporaryDirectory;
 
 #[ObservedBy(DocumentObserver::class)]
 #[Unguarded]
@@ -70,12 +73,29 @@ class Document extends Model implements HasMedia
     public function registerMediaCollections(): void
     {
         $this->addMediaCollection('images')
-            ->acceptsMimeTypes(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
+            ->acceptsMimeTypes(['image/png'])
             ->registerMediaConversions(function (Media $media) {
                 $this->addMediaConversion('web')
                     ->keepOriginalImageFormat()
                     ->fit(Fit::Max, 1200, 10000);
             });
+    }
+
+    /**
+     * Stores an image as an optimized PNG, named after the original file with a .png extension.
+     */
+    public function addImage(string $path, string $originalFileName): Media
+    {
+        $dir = TemporaryDirectory::make()->deleteWhenDestroyed();
+        $pngPath = $dir->path(Str::uuid() . '.png');
+        Image::load($path)->format('png')->optimize()->save($pngPath);
+
+        $name = pathinfo($originalFileName, PATHINFO_FILENAME);
+
+        return $this->addMedia($pngPath)
+            ->usingName($name)
+            ->usingFileName($name . '.png')
+            ->toMediaCollection('images');
     }
 
     /**

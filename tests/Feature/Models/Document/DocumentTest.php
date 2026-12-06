@@ -5,6 +5,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Spatie\MediaLibrary\MediaCollections\Exceptions\FileUnacceptableForCollection;
 
 uses(RefreshDatabase::class);
 
@@ -32,3 +33,22 @@ it('maps image file names to their urls', function () {
 
     expect($urls)->toBe(['quad.png' => $image->getUrl()]);
 });
+
+it('stores any image as a png named after the original file', function (string $originalFileName) {
+    $document = Document::factory()->create();
+    $upload = UploadedFile::fake()->image($originalFileName);
+
+    $image = $document->addImage($upload->getRealPath(), $originalFileName);
+
+    expect($image)
+        ->file_name->toBe('quad.png')
+        ->name->toBe('quad')
+        ->mime_type->toBe('image/png');
+    expect(substr(Storage::disk(config('media-library.disk_name'))->get($image->getPathRelativeToRoot()), 0, 8))->toBe("\x89PNG\r\n\x1a\n");
+})->with(['png' => 'quad.png', 'jpeg' => 'quad.jpg', 'gif' => 'quad.gif', 'webp' => 'quad.webp']);
+
+it('rejects images that are not png when added directly', function () {
+    $document = Document::factory()->create();
+
+    $document->addMedia(UploadedFile::fake()->image('quad.jpg'))->toMediaCollection('images');
+})->throws(FileUnacceptableForCollection::class);

@@ -244,19 +244,21 @@ it('keeps a change note already entered when converting html', function () {
         ->assertSchemaStateSet(['content' => 'Text', 'revision_note' => 'Imported from the old site']);
 });
 
-it('stores uploaded images and shows them in the preview', function () {
+it('stores uploaded images as png and shows them in the preview', function () {
     Queue::fake();
     Storage::fake(config('media-library.disk_name'));
     $document = Document::factory()->create(['content' => '![Quad winding](quad.png)']);
 
     $component = Livewire::test(DocumentEditPage::class, ['document' => $document])
         ->assertSee('These images are not uploaded yet')
-        ->fillForm(['images' => [UploadedFile::fake()->image('quad.png')]])
+        ->fillForm(['images' => [UploadedFile::fake()->image('quad.jpg')]])
         ->call('save')
         ->assertHasNoFormErrors();
 
     $image = $document->refresh()->getFirstMedia('images');
-    expect($image->file_name)->toBe('quad.png');
+    expect($image)
+        ->file_name->toBe('quad.png')
+        ->mime_type->toBe('image/png');
     $component->assertSeeHtml('src="' . strtok($image->getUrl(), '?'))
         ->assertDontSee('These images are not uploaded yet');
 });

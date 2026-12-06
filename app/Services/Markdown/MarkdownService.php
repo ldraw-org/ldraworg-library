@@ -129,7 +129,7 @@ class MarkdownService
     /**
      * Converts HTML to Markdown, dropping layout wrappers and keeping tags Markdown has no syntax for.
      * Tables with merged cells cannot be written in Markdown, so they are kept as their original HTML.
-     * Images from the old CMS are pointed at their bare file name, to be uploaded with the document.
+     * Images from the old CMS are pointed at the PNG file name they are stored under once uploaded with the document.
      */
     public function convertHtml(string $html): string
     {
@@ -165,7 +165,7 @@ class MarkdownService
     }
 
     /**
-     * The file name an old CMS image is uploaded under, named as MediaLibrary stores it, or null for other images.
+     * The PNG file name an old CMS image is stored under once uploaded, as MediaLibrary names it, or null for other images.
      */
     protected function oldCmsImageFileName(string $src): ?string
     {
@@ -176,10 +176,12 @@ class MarkdownService
             return null;
         }
 
-        $fileName = rawurldecode(basename($url['path'] ?? ''));
-        if ($fileName === '') {
+        $name = pathinfo(rawurldecode($url['path'] ?? ''), PATHINFO_FILENAME);
+        if ($name === '') {
             return null;
         }
+
+        $fileName = $name . '.png';
 
         try {
             return app(FileAdder::class)->defaultSanitizer($fileName);
