@@ -2,6 +2,7 @@
 @source "../../app/Enums/**/*.php";
 @source "../../app/Filament/**/*.php";
 @source "../../app/Livewire/**/*.php";
+@source "../../app/Services/Markdown/**/*.php";
 @source "../../resources/**/*.blade.php";
 
 /* Required by all components */
