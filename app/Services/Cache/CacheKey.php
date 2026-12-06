@@ -14,7 +14,7 @@ enum CacheKey: string
     case PartReleaseCurrent = 'part_release_current';
     case OfficialPartCount = 'official_part_count';
     case LdrawColourCodes = 'ldraw_colour_codes';
-    case LdrawColourOptions = 'ldraw_colour_options';
+    case LdrawColourDefinitions = 'ldraw_colour_definitions';
     case LdrawColourCodesToRebrickable = 'ldraw_colour_codes_to_rebrickable';
     case AvatarParts = 'avatar_parts';
     case UserOptions = 'user_options';
@@ -37,8 +37,8 @@ enum CacheKey: string
             self::LdrawColourCodes =>
             app(ColourLookup::class)->codes(),
 
-            self::LdrawColourOptions =>
-            app(ColourLookup::class)->options(),
+            self::LdrawColourDefinitions =>
+            app(ColourLookup::class)->definitions(),
 
             self::LdrawColourCodesToRebrickable =>
             app(ColourLookup::class)->codesToRebrickable(),

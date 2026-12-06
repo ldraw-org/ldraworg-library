@@ -72,7 +72,7 @@ class ColourImporter
                 ];
                 LdrawColour::updateOrCreate(['code' => $color['code']], $color);
             });
-        foreach ([CacheKey::LdrawColourCodes, CacheKey::LdrawColourOptions, CacheKey::LdrawColourCodesToRebrickable] as $key) {
+        foreach ([CacheKey::LdrawColourCodes, CacheKey::LdrawColourDefinitions, CacheKey::LdrawColourCodesToRebrickable] as $key) {
             $this->cache->reset($key);
             $this->cache->warm($key);
         }

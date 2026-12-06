@@ -50,83 +50,82 @@ class LdrawColour extends Model
             return $this->belongsToMany(Ldconfig::class, 'ldconfigs_ldraw_colours', 'ldraw_colour_id', 'ldconfig_id');
         }
     */
-    public function labelTextColor(): string
-    {
-        $int = hexdec($this->value);
-        $rgb = array("red" => ((0xFF & ($int >> 0x10)) / 255.0), "green" => ((0xFF & ($int >> 0x8)) / 255.0), "blue" => ((0xFF & $int) / 255.0));
-        foreach ($rgb as $tcolor => $value) {
-            if ($value <= 0.03928) {
-                $rgb[$tcolor] = $value / 12.92;
-            } else {
-                $rgb[$tcolor] = (($value + 0.055) / 1.055) ** 2.4;
-            }
-        }
-        $L = 0.2126 * $rgb['red'] + 0.7152 * $rgb['green'] + 0.0722 * $rgb['blue'];
-        if ($L > 0.179) {
-            return 'text-gray-950';
-        }
 
-        return 'text-gray-50';
+    /**
+     * Whether the colour's value is light enough to call for dark text on top of it.
+     */
+    public function isLight(): bool
+    {
+        return self::hexIsLight($this->value);
     }
 
-    public function toString(): string
+    /**
+     * Whether the colour's edge is light enough to call for dark text on top of it.
+     */
+    public function isEdgeLight(): bool
     {
-        $colour = "0 !COLOUR {$this->name} CODE {$this->code} VALUE {$this->value} EDGE {$this->edge}";
-        if (!is_null($this->alpha)) {
-            $colour .= " APLHA {$this->alpha}";
-        }
-        if (!is_null($this->luminance)) {
-            $colour .= " LUMINANCE {$this->luminance}";
-        }
-        if ($this->chrome === true) {
-            $colour .= " CHROME";
-        }
-        if ($this->pearlescent === true) {
-            $colour .= " PEARLESCENT";
-        }
-        if ($this->rubber === true) {
-            $colour .= " RUBBER";
-        }
-        if ($this->matte_metallic === true) {
-            $colour .= " MATTE_METALLIC";
-        }
-        if ($this->metal === true) {
-            $colour .= " METAL";
-        }
-        if (!$this->glitter || !$this->speckle) {
-            $colour .= " MATERIAL";
-            if ($this->glitter == true) {
-                $colour .= " GLITTER";
+        return self::hexIsLight($this->edge);
+    }
+
+    /**
+     * Whether a #RRGGBB colour's relative luminance is above the point where dark text reads better than light.
+     */
+    protected static function hexIsLight(string $hex): bool
+    {
+        $int = hexdec(ltrim($hex, '#'));
+        $channels = array_map(
+            static function (int $channel): float {
+                $value = $channel / 255.0;
+
+                return $value <= 0.03928 ? $value / 12.92 : (($value + 0.055) / 1.055) ** 2.4;
+            },
+            [0xFF & ($int >> 0x10), 0xFF & ($int >> 0x8), 0xFF & $int],
+        );
+
+        return 0.2126 * $channels[0] + 0.7152 * $channels[1] + 0.0722 * $channels[2] > 0.179;
+    }
+
+    /**
+     * The finish and MATERIAL parameters as written at the end of the colour's LDConfig line, or null for none.
+     */
+    public function materialDefinition(): ?string
+    {
+        $parts = array_keys(array_filter([
+            'CHROME' => $this->chrome,
+            'PEARLESCENT' => $this->pearlescent,
+            'RUBBER' => $this->rubber,
+            'MATTE_METALLIC' => $this->matte_metallic,
+            'METAL' => $this->metal,
+        ]));
+
+        $type = match (true) {
+            $this->glitter => 'GLITTER',
+            $this->speckle => 'SPECKLE',
+            $this->fabric => 'FABRIC',
+            default => null,
+        };
+        if (!is_null($type)) {
+            $parts[] = "MATERIAL {$type}";
+            $params = [
+                'VALUE' => $this->material_value,
+                'ALPHA' => $this->material_alpha,
+                'LUMINANCE' => $this->material_luminance,
+                'FRACTION' => $this->material_fraction,
+                'VFRACTION' => $this->material_vfraction,
+                'SIZE' => $this->material_size,
+                'MINSIZE' => $this->material_minsize,
+                'MAXSIZE' => $this->material_maxsize,
+            ];
+            foreach ($params as $name => $value) {
+                if (!is_null($value)) {
+                    $parts[] = "{$name} {$value}";
+                }
             }
-            if ($this->speckle == true) {
-                $colour .= " SPECKLE";
-            }
-            if (!is_null($this->material_value)) {
-                $colour .= " VALUE {$this->material_value}";
-            }
-            if (!is_null($this->material_alpha)) {
-                $colour .= " APLHA {$this->material_alpha}";
-            }
-            if (!is_null($this->material_luminance)) {
-                $colour .= " LUMINANCE {$this->material_luminance}";
-            }
-            if (!is_null($this->material_fraction)) {
-                $colour .= " FRACTION {$this->material_fraction}";
-            }
-            if (!is_null($this->material_vfraction)) {
-                $colour .= " VFRACTION {$this->material_vfraction}";
-            }
-            if (!is_null($this->material_size)) {
-                $colour .= " SIZE {$this->material_size}";
-            }
-            if (!is_null($this->material_minsize)) {
-                $colour .= " MINSIZE {$this->material_minsize}";
-            }
-            if (!is_null($this->material_maxsize)) {
-                $colour .= " MAXSIZE {$this->material_maxsize}";
+            if (!is_null($this->material_fabric_type)) {
+                $parts[] = $this->material_fabric_type;
             }
         }
 
-        return $colour;
+        return $parts === [] ? null : implode(' ', $parts);
     }
 }
