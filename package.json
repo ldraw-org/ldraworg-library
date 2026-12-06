@@ -9,11 +9,9 @@
         "chart.js": "^4.0"
     },
     "devDependencies": {
-        "@tailwindcss/forms": "^0.5.7",
-        "@tailwindcss/typography": "^0.5.10",
-        "laravel-vite-plugin": "^2.0.1",
+        "laravel-vite-plugin": "^3.2.1",
         "tailwindcss": "^4.1",
-        "vite": "^7.1.9"
+        "vite": "^8.4.1"
     },
     "type": "module"
 }
