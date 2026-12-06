@@ -7,11 +7,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Spatie\MediaLibrary\HasMedia;
+use Spatie\MediaLibrary\InteractsWithMedia;
 
 #[Unguarded]
-class LdrawColour extends Model
+class LdrawColour extends Model implements HasMedia
 {
     use HasFactory;
+    use InteractsWithMedia;
 
     /**
     * @return array{
@@ -37,6 +40,14 @@ class LdrawColour extends Model
             'speckle' => 'boolean',
             'fabric' => 'boolean',
         ];
+    }
+
+    /**
+     * The colour rendered on a brick, kept until the colour's look changes.
+     */
+    public function registerMediaCollections(): void
+    {
+        $this->addMediaCollection('image')->singleFile();
     }
 
     /*

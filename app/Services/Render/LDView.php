@@ -27,6 +27,20 @@ class LDView
 
     public function render(string|Part|OmrModel $part): GDImage
     {
+        $contents = $part instanceof Part ? $this->modelmaker->partMpd($part) : $this->modelmaker->modelMpd($part);
+
+        // Pull max height, width from settings
+        $width = $part instanceof Part ? $this->settings->max_part_render_width : $this->settings->max_model_render_width;
+        $height = $part instanceof Part ? $this->settings->max_part_render_height : $this->settings->max_model_render_height;
+
+        return $this->renderMpd($contents, $width, $height);
+    }
+
+    /**
+     * Render a self-contained MPD, fitted within the given size.
+     */
+    public function renderMpd(string $contents, int $width, int $height): GDImage
+    {
         $tempDir = TemporaryDirectory::make()->deleteWhenDestroyed();
         $ldconfigPath = Storage::path('library/official/LDConfig.ldr');
 
@@ -37,12 +51,7 @@ class LDView
 
         // Store the part as an mpd
         $filename = $tempDir->path("part.mpd");
-        $contents = $part instanceof Part ? $this->modelmaker->partMpd($part) : $this->modelmaker->modelMpd($part);
         file_put_contents($filename, $contents);
-
-        // Pull max height, width from settings
-        $width = $part instanceof Part ? $this->settings->max_part_render_width : $this->settings->max_model_render_width;
-        $height = $part instanceof Part ? $this->settings->max_part_render_height : $this->settings->max_model_render_height;
 
         $imagepath = $tempDir->path("part.png");
 

@@ -27,13 +27,14 @@ class ColourLookup
     /**
      * Every colour ordered by code, as plain data for display.
      *
-     * @return array<int, array{code: int, name: string, value: string, edge: string, alpha: ?int, luminance: ?int, material: ?string, is_light: bool, edge_is_light: bool}> keyed by code
+     * @return array<int, array{code: int, name: string, value: string, edge: string, alpha: ?int, luminance: ?int, material: ?string, is_light: bool, edge_is_light: bool, image: ?string}> keyed by code
      */
     public function definitions(): array
     {
         return $this->cache->remember(
             CacheKey::LdrawColourDefinitions,
-            fn () => LdrawColour::orderBy('code')
+            fn () => LdrawColour::with('media')
+                ->orderBy('code')
                 ->get()
                 ->mapWithKeys(fn (LdrawColour $colour) => [$colour->code => [
                     'code' => $colour->code,
@@ -45,6 +46,7 @@ class ColourLookup
                     'material' => $colour->materialDefinition(),
                     'is_light' => $colour->isLight(),
                     'edge_is_light' => $colour->isEdgeLight(),
+                    'image' => $colour->getFirstMediaUrl('image') ?: null,
                 ]])
                 ->all()
         );

@@ -3,6 +3,7 @@
 namespace App\Services\LDConfig;
 
 use App\Enums\RebrickableCsvFile;
+use App\Jobs\GenerateColourImages;
 use App\Models\LdrawColour;
 use App\Services\Cache\CacheKey;
 use App\Services\Cache\CacheService;
@@ -21,7 +22,7 @@ class ColourImporter
     }
 
     /**
-     * Does nothing without an LDConfig. Without the Rebrickable CSV downloads, stored Rebrickable
+     * Queues images for colours that are new or look different. Does nothing without an LDConfig. Without the Rebrickable CSV downloads, stored Rebrickable
      * mappings are kept and new colours are left unmapped.
      */
     public function import(): void
@@ -76,6 +77,7 @@ class ColourImporter
             $this->cache->reset($key);
             $this->cache->warm($key);
         }
+        GenerateColourImages::dispatch();
     }
 
     /**

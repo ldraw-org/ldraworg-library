@@ -24,6 +24,7 @@ class ColourTableExtension implements ConfigurableExtensionInterface
             'single_line_class' => Expect::string()->default(''),
             'light_text_class' => Expect::string()->default(''),
             'dark_text_class' => Expect::string()->default(''),
+            'image_class' => Expect::string()->default(''),
         ]));
     }
 

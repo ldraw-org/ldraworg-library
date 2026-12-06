@@ -21,6 +21,7 @@ class ColourTableRenderer implements NodeRendererInterface, ConfigurationAwareIn
      * @var array<string, bool>
      */
     protected const array HEADERS = [
+        '' => true,
         '0 !COLOUR' => true,
         'Name' => false,
         'CODE x' => true,
@@ -51,6 +52,7 @@ class ColourTableRenderer implements NodeRendererInterface, ConfigurationAwareIn
 
         $rows = array_map(
             fn (array $colour): HtmlElement => new HtmlElement('tr', [], [
+                $this->image($colour),
                 $this->cell('td', '0 !COLOUR', $this->option('cell_class'), true),
                 $this->cell('td', $colour['name'], $this->option('cell_class')),
                 $this->cell('td', "CODE {$colour['code']}", $this->option('cell_class'), true),
@@ -87,6 +89,22 @@ class ColourTableRenderer implements NodeRendererInterface, ConfigurationAwareIn
         $textClass = $this->option($isLight ? 'light_text_class' : 'dark_text_class');
 
         return $this->cell('td', $hex, "{$this->option('cell_class')} {$textClass}", false, "background: {$hex};");
+    }
+
+    /**
+     * A cell showing the colour rendered on a brick, empty until the image is made.
+     *
+     * @param array{name: string, image: ?string} $colour
+     */
+    protected function image(array $colour): HtmlElement
+    {
+        $image = is_null($colour['image']) ? '' : new HtmlElement('img', [
+            'src' => $colour['image'],
+            'alt' => $colour['name'],
+            'class' => $this->option('image_class'),
+        ], '', true);
+
+        return new HtmlElement('td', ['class' => $this->option('cell_class')], $image);
     }
 
     protected function cell(string $tag, string $text, string $class, bool $singleLine = false, ?string $style = null): HtmlElement

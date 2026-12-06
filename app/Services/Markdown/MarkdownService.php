@@ -367,6 +367,7 @@ class MarkdownService
                 'single_line_class' => 'whitespace-nowrap',
                 'light_text_class' => 'text-gray-950',
                 'dark_text_class' => 'text-gray-50',
+                'image_class' => 'w-12 max-w-none',
             ],
             'table_of_contents' => [
                 'position' => 'top',

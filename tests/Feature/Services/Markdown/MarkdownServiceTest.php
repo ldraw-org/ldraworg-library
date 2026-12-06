@@ -4,6 +4,8 @@ use App\Enums\PartCategory;
 use App\Models\LdrawColour;
 use App\Services\Markdown\MarkdownService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
 
@@ -216,6 +218,20 @@ it('replaces a colours tag with the colour definitions ordered by code', functio
         ->toContain('<td class="p-2">CHROME</td>')
         ->toContain('<td class="p-2">MATERIAL GLITTER VALUE #B92790 FRACTION 0.17 VFRACTION 0.2 SIZE 1</td>')
         ->toMatch('/CODE 0<.*CODE 21<.*CODE 114<.*CODE 383</s');
+});
+
+it('shows each colour rendered on a brick ahead of its definition', function () {
+    Storage::fake(config('media-library.disk_name'));
+    $red = LdrawColour::factory()->create(['code' => 4, 'name' => 'Red', 'value' => '#B40000', 'edge' => '#333333']);
+    $red->addMedia(UploadedFile::fake()->image('4.png'))->toMediaCollection('image');
+    LdrawColour::factory()->create(['code' => 0, 'name' => 'Black', 'value' => '#1B2A34', 'edge' => '#808080']);
+
+    $html = (string) app(MarkdownService::class)->parse("{{ colours }}")->content;
+
+    expect($html)
+        ->toContain('<tr><th class="p-2 bg-gray-200 font-bold text-left whitespace-nowrap"></th><th class="p-2 bg-gray-200 font-bold text-left whitespace-nowrap">0 !COLOUR</th>')
+        ->toContain('<tr><td class="p-2"></td><td class="p-2 whitespace-nowrap">0 !COLOUR</td><td class="p-2">Black</td>')
+        ->toContain('<tr><td class="p-2"><img src="' . str_replace('=', '&#61;', $red->fresh()->getFirstMediaUrl('image')) . '" alt="Red" class="w-12 max-w-none" /></td><td class="p-2 whitespace-nowrap">0 !COLOUR</td><td class="p-2">Red</td>');
 });
 
 it('renders a colours tag with no colours as an empty table', function () {

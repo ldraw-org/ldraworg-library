@@ -1,10 +1,12 @@
 <?php
 
+use App\Jobs\GenerateColourImages;
 use App\Models\LdrawColour;
 use App\Services\LDConfig\ColourImporter;
 use App\Services\LDConfig\ColourLookup;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 uses(RefreshDatabase::class);
@@ -98,4 +100,14 @@ it('refreshes the cached colour definitions', function () {
     app(ColourImporter::class)->import();
 
     expect(app(ColourLookup::class)->definitions())->toHaveKeys([4, 998]);
+});
+
+it('queues images for the imported colours', function () {
+    Queue::fake();
+    Storage::put('library/official/LDConfig.ldr', '0 !COLOUR Red CODE 4 VALUE #B40000 EDGE #333333');
+    fakeRebrickableCsv([]);
+
+    app(ColourImporter::class)->import();
+
+    Queue::assertPushed(GenerateColourImages::class);
 });
