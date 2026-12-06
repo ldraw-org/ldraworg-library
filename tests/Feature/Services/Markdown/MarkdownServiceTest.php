@@ -70,6 +70,30 @@ it('opens only external links in a new tab', function () {
     expect($html)->toMatch('#<a [^>]*target="_blank"[^>]*href="https://example\.com/page"#');
 });
 
+it('styles tables like the site tables and keeps column alignment', function () {
+    $markdown = "| Name | Count |\n|------|------:|\n| Brick | 2 |";
+
+    $html = (string) app(MarkdownService::class)->parse($markdown)->content;
+
+    expect($html)
+        ->toContain('<table class="border border-gray-200 rounded-lg w-full">')
+        ->toContain('<thead class="border-b-2 border-b-black">')
+        ->toContain('<tbody class="divide-y">')
+        ->toContain('<th class="p-2 bg-gray-200 font-bold text-left">Name</th>')
+        ->toContain('<th class="p-2 bg-gray-200 font-bold" align="right">Count</th>')
+        ->toContain('<td class="p-2" align="right">2</td>');
+});
+
+it('styles indented code and images', function () {
+    $markdown = "    0 FILE main.ldr\n\n![Part](/images/part.png)";
+
+    $html = (string) app(MarkdownService::class)->parse($markdown)->content;
+
+    expect($html)
+        ->toContain('<pre><code class="whitespace-pre-wrap wrap-break-word font-mono">0 FILE main.ldr')
+        ->toContain('class="max-w-full object-scale-down rounded"');
+});
+
 it('strips scripts and event handlers from the rendered html', function () {
     $markdown = "# Intro\n\n<script>alert(1)</script><img src=x onerror=alert(1)>";
 

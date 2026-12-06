@@ -7,11 +7,13 @@ use Illuminate\Support\Str;
 use League\CommonMark\Extension\CommonMark\Node\Block\BlockQuote;
 use League\CommonMark\Extension\CommonMark\Node\Block\FencedCode;
 use League\CommonMark\Extension\CommonMark\Node\Block\Heading;
+use League\CommonMark\Extension\CommonMark\Node\Block\IndentedCode;
 use League\CommonMark\Extension\CommonMark\Node\Block\ListBlock;
 use League\CommonMark\Extension\CommonMark\Node\Block\ListItem;
 use League\CommonMark\Extension\CommonMark\Node\Block\ThematicBreak;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Code;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Emphasis;
+use League\CommonMark\Extension\CommonMark\Node\Inline\Image;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Link;
 use League\CommonMark\Extension\CommonMark\Node\Inline\Strong;
 use League\CommonMark\Extension\DefaultAttributes\DefaultAttributesExtension;
@@ -19,6 +21,9 @@ use League\CommonMark\Extension\ExtensionInterface;
 use League\CommonMark\Extension\ExternalLink\ExternalLinkExtension;
 use League\CommonMark\Extension\HeadingPermalink\HeadingPermalink;
 use League\CommonMark\Extension\HeadingPermalink\HeadingPermalinkExtension;
+use League\CommonMark\Extension\Table\Table;
+use League\CommonMark\Extension\Table\TableCell;
+use League\CommonMark\Extension\Table\TableSection;
 use League\CommonMark\Extension\TableOfContents\Node\TableOfContents;
 use League\CommonMark\Extension\TableOfContents\TableOfContentsExtension;
 use League\CommonMark\GithubFlavoredMarkdownConverter;
@@ -152,6 +157,27 @@ class MarkdownService
                 ],
                 FencedCode::class => [
                     'class' => 'whitespace-pre-wrap wrap-break-word font-mono',
+                ],
+                IndentedCode::class => [
+                    'class' => 'whitespace-pre-wrap wrap-break-word font-mono',
+                ],
+                Table::class => [
+                    'class' => 'border border-gray-200 rounded-lg w-full',
+                ],
+                TableSection::class => [
+                    'class' => static fn (TableSection $node): string => $node->isHead() ? 'border-b-2 border-b-black' : 'divide-y',
+                ],
+                TableCell::class => [
+                    'class' => static function (TableCell $node): string {
+                        if ($node->getType() === TableCell::TYPE_DATA) {
+                            return 'p-2';
+                        }
+
+                        return 'p-2 bg-gray-200 font-bold' . (is_null($node->getAlign()) ? ' text-left' : '');
+                    },
+                ],
+                Image::class => [
+                    'class' => 'max-w-full object-scale-down rounded',
                 ],
                 Code::class => [
                     'class' => 'whitespace-pre-wrap wrap-break-word font-mono',

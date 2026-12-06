@@ -14,6 +14,11 @@
 <em class="italic"></em>
 <strong class="font-bold"></strong>
 <a class="text-sky-400 underline decoration-dotted hover:decoration-solid" href=""></a>
+<table class="border border-gray-200 rounded-lg w-full">
+  <thead class="border-b-2 border-b-black"><tr><th class="p-2 bg-gray-200 font-bold text-left"></th></tr></thead>
+  <tbody class="divide-y"><tr><td class="p-2"></td></tr></tbody>
+</table>
+<img class="max-w-full object-scale-down rounded">
 {{-- Table of contents dummy blocks --}}
 <ul class="mx-6 my-0 text-sm space-y-4">
   <li><a class="underline decoration-dotted hover:decoration-solid"></a></li>

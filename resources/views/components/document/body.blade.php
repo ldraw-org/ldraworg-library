@@ -8,7 +8,7 @@
             <div>
                     <strong>Revision History:</strong>
                     <div class="flex flex-col space-y-2">
-                        {!! str($document->revision_history)->markdown()->sanitizeHtml() !!}
+                        {!! app(\App\Services\Markdown\MarkdownService::class)->parse($document->revision_history)->content !!}
                     </div>
             </div>
         @endif
