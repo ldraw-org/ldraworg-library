@@ -23,7 +23,7 @@ class DocumentRevision extends Model
     /**
      * The document attributes copied into each revision.
      */
-    public const SNAPSHOT_ATTRIBUTES = ['title', 'type', 'maintainer', 'revision_history', 'content'];
+    public const SNAPSHOT_ATTRIBUTES = ['title', 'type', 'document_maintainer_id', 'revision_history', 'content'];
 
     /**
      * @return array{

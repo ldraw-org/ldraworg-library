@@ -6,6 +6,7 @@ use App\Enums\DocumentType;
 use App\Filament\Traits\HasDocumentCategoryFormFields;
 use App\Models\Document\Document;
 use App\Models\Document\DocumentCategory;
+use App\Models\Document\DocumentMaintainer;
 use App\Models\Document\DocumentRevision;
 use App\Services\Markdown\MarkdownService;
 use Filament\Actions\Action;
@@ -24,6 +25,7 @@ use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -97,9 +99,22 @@ class DocumentEditPage extends Component implements HasActions, HasSchemas
                         ->live()
                         ->hidden(fn (Get $get): bool => $this->isLink($get)),
                 ])->columns(fn (Get $get): int => $this->isLink($get) ? 2 : 3),
-                TextInput::make('maintainer')
-                    ->string()
-                    ->live(onBlur: true)
+                Select::make('document_maintainer_id')
+                    ->label('Maintainer')
+                    ->relationship(
+                        name: 'maintainer',
+                        titleAttribute: 'name',
+                        modifyQueryUsing: fn (Builder $query): Builder => $query->orderBy('name'),
+                    )
+                    ->helperText('Choose ' . DocumentMaintainer::UNMAINTAINED . ' for documents nobody formally curates.')
+                    ->createOptionForm([
+                        TextInput::make('name')
+                            ->string()
+                            ->required()
+                            ->maxLength(255)
+                            ->unique(DocumentMaintainer::class),
+                    ])
+                    ->live()
                     ->hidden(fn (Get $get): bool => $this->isLink($get))
                     ->required(fn (Get $get): bool => !$this->isLink($get)),
                 Textarea::make('revision_history')
@@ -276,7 +291,7 @@ class DocumentEditPage extends Component implements HasActions, HasSchemas
         return (new Document())->forceFill([
             'title' => $attributes['title'] ?? '',
             'type' => $attributes['type'] ?? DocumentType::Markdown->value,
-            'maintainer' => $attributes['maintainer'] ?? '',
+            'document_maintainer_id' => $attributes['document_maintainer_id'] ?? null,
             'revision_history' => $attributes['revision_history'] ?? '',
             'content' => $attributes['content'] ?? '',
             'draft' => (bool) ($this->data['draft'] ?? false),

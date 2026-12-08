@@ -1,8 +1,9 @@
 @props(['document', 'content'])
 <div {{ $attributes }}>
+    @unless ($document->maintainer?->isUnmaintained() ?? true)
     <x-message compact type="{{$document->draft ? 'warning' : 'info'}}">
         <x-slot:header>
-            Maintained By: {{$document->maintainer}}<br>
+            Maintained By: {{$document->maintainer->name}}<br>
         </x-slot:>
         @if ($document->revision_history != '' && $document->draft == false)
             <div>
@@ -23,6 +24,7 @@
             </p>
         @endif
     </x-message>
+    @endunless
     <div class="flex flex-col space-y-2">
         {!! $content !!}
     </div>

@@ -5,6 +5,7 @@ use App\Enums\Permission;
 use App\Livewire\Dashboard\Admin\Pages\DocumentEditPage;
 use App\Models\Document\Document;
 use App\Models\Document\DocumentCategory;
+use App\Models\Document\DocumentMaintainer;
 use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -31,7 +32,7 @@ it('creates a document and redirects to its edit page', function () {
             'title' => 'New Spec',
             'type' => DocumentType::Markdown->value,
             'document_category_id' => $category->id,
-            'maintainer' => 'Someone',
+            'document_maintainer_id' => DocumentMaintainer::factory()->create()->id,
             'content' => 'Body text',
         ])
         ->call('save')
@@ -80,7 +81,7 @@ it('rejects a slug already used in the same category', function () {
             'title' => 'Taken',
             'type' => DocumentType::Markdown->value,
             'document_category_id' => $existing->document_category_id,
-            'maintainer' => 'Someone',
+            'document_maintainer_id' => DocumentMaintainer::factory()->create()->id,
             'content' => 'Body text',
         ])
         ->call('save')
@@ -97,7 +98,7 @@ it('allows the same slug in a different category', function () {
             'title' => 'Shared',
             'type' => DocumentType::Markdown->value,
             'document_category_id' => DocumentCategory::factory()->create()->id,
-            'maintainer' => 'Someone',
+            'document_maintainer_id' => DocumentMaintainer::factory()->create()->id,
             'content' => 'Body text',
         ])
         ->call('save')
@@ -173,7 +174,7 @@ it('records the first revision when a document is created', function () {
             'title' => 'Fresh Doc',
             'type' => DocumentType::Markdown->value,
             'document_category_id' => DocumentCategory::factory()->create()->id,
-            'maintainer' => 'Someone',
+            'document_maintainer_id' => DocumentMaintainer::factory()->create()->id,
             'content' => 'First draft',
             'revision_note' => 'Initial version',
         ])
@@ -284,3 +285,35 @@ it('offers the html conversion only for html content', function (string $content
     'html' => ['<p>Use <b>main</b> colours.</p>', true],
     'markdown' => ["## Colours\n\nUse **main** colours.", false],
 ]);
+
+it('adds a new maintainer to the list and selects it', function () {
+    $document = Document::factory()->create();
+
+    Livewire::test(DocumentEditPage::class, ['document' => $document])
+        ->callAction(TestAction::make('createOption')->schemaComponent('document_maintainer_id'), data: ['name' => 'LDraw.org Standards Board'])
+        ->assertHasNoActionErrors()
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($document->refresh()->maintainer->name)->toBe('LDraw.org Standards Board');
+});
+
+it('rejects adding a maintainer already in the list', function () {
+    Livewire::test(DocumentEditPage::class)
+        ->callAction(TestAction::make('createOption')->schemaComponent('document_maintainer_id'), data: ['name' => DocumentMaintainer::UNMAINTAINED])
+        ->assertHasActionErrors(['name' => 'unique']);
+
+    expect(DocumentMaintainer::where('name', DocumentMaintainer::UNMAINTAINED)->count())->toBe(1);
+});
+
+it('records a revision when the maintainer changes', function () {
+    $document = Document::factory()->create();
+    $unmaintained = DocumentMaintainer::firstWhere('name', DocumentMaintainer::UNMAINTAINED);
+
+    Livewire::test(DocumentEditPage::class, ['document' => $document])
+        ->fillForm(['document_maintainer_id' => $unmaintained->id])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($document->revisions()->first()->document_maintainer_id)->toBe($unmaintained->id);
+});

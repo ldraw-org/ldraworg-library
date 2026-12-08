@@ -65,6 +65,11 @@ class Document extends Model implements HasMedia
         return $this->belongsTo(DocumentCategory::class, 'document_category_id', 'id');
     }
 
+    public function maintainer(): BelongsTo
+    {
+        return $this->belongsTo(DocumentMaintainer::class, 'document_maintainer_id', 'id');
+    }
+
     public function revisions(): HasMany
     {
         return $this->hasMany(DocumentRevision::class, 'document_id', 'id')->latest('id');

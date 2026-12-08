@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Document\Document;
+use App\Models\Document\DocumentMaintainer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
@@ -31,4 +32,28 @@ it('shows the document images named in its content', function () {
 
     $response->assertOk()
         ->assertSee('src="' . strtok($image->getUrl(), '?'), false);
+});
+
+it('names the maintainer whose approval changes need', function () {
+    $document = Document::factory()->create(['published' => true]);
+
+    $this->get(route('documentation.show', [$document->category, $document]))
+        ->assertOk()
+        ->assertSee('Maintained By: ' . $document->maintainer->name)
+        ->assertSee('approval of the maintainer');
+});
+
+it('shows an unmaintained document without the maintainer box', function () {
+    $document = Document::factory()->create([
+        'published' => true,
+        'revision_history' => '* 2024-01-01 First release',
+        'document_maintainer_id' => DocumentMaintainer::firstWhere('name', DocumentMaintainer::UNMAINTAINED)->id,
+    ]);
+
+    $this->get(route('documentation.show', [$document->category, $document]))
+        ->assertOk()
+        ->assertSee($document->content)
+        ->assertDontSee('Maintained By:')
+        ->assertDontSee('ratified')
+        ->assertDontSee('2024-01-01 First release');
 });
