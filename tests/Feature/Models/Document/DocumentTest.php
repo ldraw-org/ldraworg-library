@@ -52,3 +52,12 @@ it('rejects images that are not png when added directly', function () {
 
     $document->addMedia(UploadedFile::fake()->image('quad.jpg'))->toMediaCollection('images');
 })->throws(FileUnacceptableForCollection::class);
+
+it('stores content longer than a text column holds, in the document and its revision', function () {
+    $content = str_repeat('a', 100_000);
+
+    $document = Document::factory()->create(['content' => $content]);
+
+    expect($document->fresh()->content)->toBe($content)
+        ->and($document->revisions()->sole()->content)->toBe($content);
+});
