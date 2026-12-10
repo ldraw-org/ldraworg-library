@@ -42,7 +42,7 @@ class MenuItem extends Component
         return $query->select(['id', 'filename', 'description'])
             ->with('media')
             ->searchFull($this->tableSearch)
-            ->orderBy('filename')
+            ->orderBySearchRelevance($this->tableSearch)
             ->take($limit)
             ->get()
             ->mapWithKeys(fn ($part) => [

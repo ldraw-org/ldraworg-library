@@ -18,6 +18,6 @@ it('rebuilds the search text without changing when the part was updated', functi
     (new BuildSearchText())->handle();
 
     expect($part->refresh()->search_text)
-        ->toContain('3001df1.dat', 'Brick 2x2 x1p667', 'Resized to 1x2 x3')
+        ->toContain('3001df1.dat', 'Brick 2x2x1p667', 'Resized to 1x2x3')
         ->and($part->updated_at->toDateString())->toBe('2020-01-01');
 });

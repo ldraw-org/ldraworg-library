@@ -330,11 +330,64 @@ class Part extends Model implements HasMedia
     #[Scope]
     protected function searchFull(Builder $query, string $search): void
     {
-        $normalized = SearchNormalizer::booleanMode(Str::limit($search, 100, '', preserveWords: true));
         $query->whereRaw(
-            "MATCH(search_text) AGAINST (? IN BOOLEAN MODE)",
-            [$normalized]
+            "MATCH({$query->qualifyColumn('search_text')}) AGAINST (? IN BOOLEAN MODE)",
+            [SearchNormalizer::booleanMode($search)]
         );
+    }
+
+    /**
+     * Orders the parts by how well they match a search, best first:
+     * the file name, then a file name starting with the search (3001 before 30018), then any file name starting with it,
+     * then the description equal to the search, then starting with it, then containing every required word,
+     * then the shortest description, the shortest file name, the fulltext score and the file name.
+     */
+    #[Scope]
+    protected function orderBySearchRelevance(Builder $query, string $search): void
+    {
+        $baseName = "SUBSTRING_INDEX({$query->qualifyColumn('filename')}, '/', -1)";
+        // The description as the index holds it, see setSearchText()
+        $description = "SUBSTRING_INDEX(SUBSTRING_INDEX({$query->qualifyColumn('search_text')}, ' | ', 4), ' | ', -1)";
+
+        $name = SearchNormalizer::fileName($search);
+        if (!is_null($name)) {
+            $query->orderByRaw("{$baseName} IN (?, ?) DESC", [$name, "{$name}.dat"])
+                ->orderByRaw(
+                    "({$baseName} LIKE ? AND SUBSTRING({$baseName}, ?, 1) NOT REGEXP '[0-9]') DESC",
+                    [self::escapeLike($name) . '%', mb_strlen($name) + 1]
+                )
+                ->orderByRaw("{$baseName} LIKE ? DESC", [self::escapeLike($name) . '%']);
+        }
+
+        $required = SearchNormalizer::requiredText($search);
+        if ($required !== []) {
+            $text = implode(' ', $required);
+            $containsAll = implode(' AND ', array_fill(0, count($required), "{$description} LIKE ?"));
+            $query->orderByRaw("{$description} = ? DESC", [$text])
+                ->orderByRaw("{$description} LIKE ? DESC", [self::escapeLike($text) . '%'])
+                ->orderByRaw(
+                    "({$containsAll}) DESC",
+                    array_map(fn (string $word): string => '%' . self::escapeLike($word) . '%', $required)
+                );
+        }
+
+        $query->orderByRaw("CHAR_LENGTH({$query->qualifyColumn('description')})")
+            ->orderByRaw("CHAR_LENGTH({$query->qualifyColumn('filename')})");
+
+        $normalized = SearchNormalizer::booleanMode($search);
+        if ($normalized !== '') {
+            $query->orderByRaw(
+                "MATCH({$query->qualifyColumn('search_text')}) AGAINST (? IN BOOLEAN MODE) DESC",
+                [$normalized]
+            );
+        }
+
+        $query->orderBy($query->qualifyColumn('filename'));
+    }
+
+    protected static function escapeLike(string $value): string
+    {
+        return str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $value);
     }
 
     #[Scope]
@@ -843,17 +896,16 @@ class Part extends Model implements HasMedia
         $hist = $this->history->pluck('comment')->map(fn ($c) => SearchNormalizer::indexText($c))->implode(' | ');
         $help = collect($this->help ?? [])->map(fn ($h) => SearchNormalizer::indexText($h))->implode(' | ');
 
+        // The description is always the fourth entry, orderBySearchRelevance() reads it from there
         $search_text = [
             $baseName,
             $baseName,
             $filename,
             $description,
-            $keywords,
-            $hist,
-            $help
+            ...array_filter([$keywords, $hist, $help]),
         ];
 
-        $finalString = implode(" | ", array_filter($search_text));
+        $finalString = implode(" | ", $search_text);
         $this->search_text = str_replace(['"', "'"], '', $finalString);
         $this->saveQuietly();
     }

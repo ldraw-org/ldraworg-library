@@ -150,6 +150,9 @@ class PartListTable extends BasicTable
             )
             ->filtersFormWidth(Width::FourExtraLarge)
             ->searchUsing(fn (Builder $query, string $search) => $query->searchFull($search))
+            ->defaultSort(fn (Builder $query): Builder => filled($this->getTableSearch()) && is_null($this->getTableSortColumn())
+                ? $query->orderBySearchRelevance($this->getTableSearch())
+                : $query)
             ->recordUrl(fn (Part $p) => route('parts.show', ['part' => $p]));
     }
 

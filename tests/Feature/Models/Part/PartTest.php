@@ -36,3 +36,37 @@ it('finds the parts waiting on a missing file by its filename', function (string
     'primitive' => ['48\\4-4cyli.dat', 'p/48/4-4cyli.dat'],
     'texture' => ['3001p01.png', 'parts/textures/3001p01.png'],
 ]);
+
+it('orders parts by how well they match a search', function (string $search, array $parts, array $expected) {
+    foreach ($parts as $filename => [$description, $history]) {
+        $part = Part::factory()->create(['filename' => $filename, 'description' => $description]);
+        if (!is_null($history)) {
+            $part->history()->createQuietly(['user_id' => $part->user_id, 'comment' => $history]);
+        }
+        $part->setSearchText();
+    }
+
+    expect(Part::query()->orderBySearchRelevance($search)->pluck('filename')->all())->toBe($expected);
+})->with([
+    'part number' => [
+        '3001',
+        [
+            'parts/30018.dat' => ['Belville Bathtub  6 x 12', null],
+            'parts/73200.dat' => ['Minifig Hips', 'Used in set 3001'],
+            'parts/3001p01.dat' => ['Brick  2 x  4 with Pattern', null],
+            'parts/3001.dat' => ['Brick  2 x  4', null],
+        ],
+        ['parts/3001.dat', 'parts/3001p01.dat', 'parts/30018.dat', 'parts/73200.dat'],
+    ],
+    'description' => [
+        'brick 2x2',
+        [
+            'parts/3003p01.dat' => ['Brick  2 x  2 with Pattern', null],
+            'parts/3068.dat' => ['Tile  2 x  2', 'Was a brick'],
+            'parts/87580.dat' => ['Plate  2 x  2 Corner Brick', null],
+            'parts/3003.dat' => ['Brick  2 x  2', null],
+            'parts/30145.dat' => ['~_Brick  2 x  2 x  3', null],
+        ],
+        ['parts/3003.dat', 'parts/30145.dat', 'parts/3003p01.dat', 'parts/87580.dat', 'parts/3068.dat'],
+    ],
+]);
