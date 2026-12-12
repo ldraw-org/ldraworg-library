@@ -22,6 +22,7 @@ class PartMover
         protected Finalizer      $finalizer,
         protected Writer         $writer,
         protected GenerateHeader $generateHeader,
+        protected SyncUnknownPartNumber $syncUnknownPartNumber,
     ) {
     }
 
@@ -157,6 +158,7 @@ class PartMover
         // Rename, relink and rewrite the parents together, or none of them: parents must match the part's name
         $changedParents = DB::transaction(function () use ($part, $newPartName, $oldMetaName): PartCollection {
             $part->filename = $newPartName;
+            $this->syncUnknownPartNumber->handle($part);
             $part->save();
             // A renamed part no longer fixes the official part of its old name
             $part->official_part?->unofficial_part()->dissociate()->save();

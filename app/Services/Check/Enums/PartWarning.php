@@ -18,6 +18,7 @@ enum PartWarning: string implements CheckItem, HasLabel
     case WarningLicense = 'warning.license';
     case WarningDescriptionNumberSpaces = 'warning.descriptionnumbers';
     case WarningPreviewInvalid = 'warning.previewinvalid';
+    case WarningUnknownNumberReserved = 'warning.unknownnumberreserved';
 
     public function type(): CheckType
     {
@@ -49,6 +50,7 @@ enum PartWarning: string implements CheckItem, HasLabel
             self::WarningLicense => 'Parts without CC BY 4.0 license may not be released',
             self::WarningDescriptionNumberSpaces => 'Number in description may need a leading space',
             self::WarningPreviewInvalid => 'PREVIEW line uses non-standard values, reverting to default',
+            self::WarningUnknownNumberReserved => ':value is reserved by :type, check with them before using it',
         };
     }
 }

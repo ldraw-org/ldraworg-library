@@ -49,6 +49,7 @@ class MenuRegistry
                 AdminNavItem::SiteSettings,
                 AdminNavItem::LdConfigEdit,
                 AdminNavItem::KeywordManage,
+                AdminNavItem::UnknownPartNumberManage,
                 AdminNavItem::PartReleaseManage,
             ]],
             ['label' => 'Users', 'children' => [

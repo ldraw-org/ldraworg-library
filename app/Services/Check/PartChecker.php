@@ -45,6 +45,7 @@ class PartChecker
         \App\Services\Check\PartChecks\HistoryIsValid::class,
         \App\Services\Check\PartChecks\HistoryUserIsRegistered::class,
         \App\Services\Check\PartChecks\PreviewIsValid::class,
+        \App\Services\Check\PartChecks\UnknownPartNumberReserved::class,
     ];
 
     /** @var array<class-string<BaseCheck>> */

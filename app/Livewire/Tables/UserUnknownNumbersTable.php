@@ -2,13 +2,16 @@
 
 namespace App\Livewire\Tables;
 
+use App\Models\Part\Part;
+use App\Models\Part\UnknownPartNumber;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
-use App\Models\Part\UnknownPartNumber;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\TextInputColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Auth;
 use LaraZeus\Quantity\Components\Quantity;
 
@@ -32,22 +35,37 @@ class UserUnknownNumbersTable extends BasicTable
             ->heading('uXXXX Numbers Assigned to Me')
             ->columns([
                 TextColumn::make('number')
-                    ->state(fn (UnknownPartNumber $unk) => "u{$unk->number}")
+                    ->state(fn (UnknownPartNumber $unk) => $unk->name)
+                    ->copyable()
+                    ->copyMessage('Copied')
                     ->sortable(),
-                TextColumn::make('in_use')
-                    ->state(fn (UnknownPartNumber $unk) => $unk->parts->isNotEmpty() ? 'Yes' : 'No'),
-                TextColumn::make('in_use_desciption')
-                    ->state(fn (UnknownPartNumber $unk) => $unk->parts->isNotEmpty() ? $unk->parts->first()->description : ''),
+                TextColumn::make('parts')
+                    ->label('Used By')
+                    ->state(fn (UnknownPartNumber $unk): array => $unk->parts
+                        ->sortBy('filename')
+                        ->map(fn (Part $part): string => sprintf(
+                            '<a href="%s" class="underline">%s</a> %s',
+                            e(route('parts.show', $part)),
+                            e(basename($part->filename)),
+                            e($part->description),
+                        ))
+                        ->values()
+                        ->all())
+                    ->html()
+                    ->listWithLineBreaks()
+                    ->placeholder('Unused')
+                    ->wrap(),
+                TextColumn::make('created_at')
+                    ->label('Reserved On')
+                    ->date()
+                    ->sortable(),
                 TextInputColumn::make('notes')
-                    ->rules(['required', 'max:255'])
+                    ->rules(['nullable', 'max:255']),
             ])
             ->defaultSort('number', 'asc')
             ->recordActions([
-                Action::make('view')
-                    ->url(fn (UnknownPartNumber $unk) => route('parts.list', ['tableSearch' => "u{$unk->number}"]))
-                    ->visible(fn (UnknownPartNumber $unk) => $unk->parts->isNotEmpty()),
                 DeleteAction::make('delete')
-                    ->modalHeading(fn (UnknownPartNumber $unk) => "Remove your reservation of u{$unk->number}?")
+                    ->modalHeading(fn (UnknownPartNumber $unk) => "Remove your reservation of {$unk->name}?")
                     ->modalDescription('Are you sure you\'d like to remove this number from your reservation list? This cannot be undone.')
                     ->visible(fn (UnknownPartNumber $unk) => $unk->parts->isEmpty())
             ])
@@ -62,26 +80,56 @@ class UserUnknownNumbersTable extends BasicTable
                             ->minValue(1)
                             ->required()
                     ])
-                    ->action(function (array $data) {
-                        $request_list = [];
-                        for ($i = 9000; $i < 10000; $i++) {
-                            if (!is_null(UnknownPartNumber::firstWhere('number', $i))) {
-                                continue;
-                            }
-                            $request_list[] = $i;
-                            if (count($request_list) >= $data['request_number']) {
-                                break;
-                            }
-                        }
-                        foreach ($request_list as $num) {
-                            $unk = UnknownPartNumber::create([
-                                'number' => $num,
-                                'user_id' => Auth::user()->id
-                            ]);
-                            $unk->save();
-                        }
-                    })
+                    ->action(fn (array $data) => $this->notifyReserved(
+                        $this->reserveNumbers((int) $data['request_number']),
+                        (int) $data['request_number'],
+                    ))
             ])
             ->paginated(false);
+    }
+
+    /**
+     * Reserves the lowest free numbers for the current user: 9000 to 9999 first, then 0001 to 8999. A number taken by
+     * someone else in the meantime is skipped.
+     *
+     * @return list<UnknownPartNumber> the reservations made
+     */
+    protected function reserveNumbers(int $count): array
+    {
+        $taken = UnknownPartNumber::pluck('number')->all();
+        $reserved = [];
+        foreach (array_diff([...range(9000, 9999), ...range(1, 8999)], $taken) as $number) {
+            if (count($reserved) >= $count) {
+                break;
+            }
+            try {
+                $reserved[] = UnknownPartNumber::create(['number' => $number, 'user_id' => Auth::user()->id]);
+            } catch (UniqueConstraintViolationException) {
+                continue;
+            }
+        }
+
+        return $reserved;
+    }
+
+    /**
+     * @param list<UnknownPartNumber> $reserved
+     */
+    protected function notifyReserved(array $reserved, int $requested): void
+    {
+        if ($reserved === []) {
+            Notification::make()->title('No uXXXX numbers are left to reserve')->danger()->send();
+
+            return;
+        }
+
+        $names = implode(', ', array_map(fn (UnknownPartNumber $unk): string => $unk->name, $reserved));
+        $notification = Notification::make()->body($names);
+        if (count($reserved) < $requested) {
+            $notification->title('Only ' . count($reserved) . " of {$requested} numbers were left and are now reserved")->warning();
+        } else {
+            $notification->title('Reserved for you')->success();
+        }
+        $notification->send();
     }
 }

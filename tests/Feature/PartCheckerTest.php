@@ -7,6 +7,7 @@ use App\Enums\PartType;
 use App\Enums\PartTypeQualifier;
 use App\Models\LdrawColour;
 use App\Models\Part\Part;
+use App\Models\Part\UnknownPartNumber;
 use App\Models\User;
 use App\Services\Check\CheckMessage;
 use App\Services\Check\Contracts\CheckItem;
@@ -19,6 +20,7 @@ use App\Services\Check\PartChecks\HasRequiredHeaderMeta;
 use App\Services\Check\PartChecks\NoIdenticalLines;
 use App\Services\Check\PartChecks\NoOverlappingPolygons;
 use App\Services\Check\PartChecks\StickerColorWarning;
+use App\Services\Check\PartChecks\UnknownPartNumberReserved;
 use App\Services\Check\PartChecks\ValidBodyMeta;
 use App\Services\Parser\ParsedPartCollection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -537,6 +539,29 @@ describe('part check', function () {
         'obsolete physical colour part' => ["0 !LDRAW_ORG Unofficial_Part Physical_Colour\n0 !CATEGORY Obsolete", true],
         'plain part' => ['0 !LDRAW_ORG Unofficial_Part', true],
     ]);
+
+    test('check UnknownPartNumberReserved', function (string $holder, bool $exists, true|CheckItem|array $expected) {
+        UnknownPartNumber::create(['number' => 9001, 'user_id' => User::firstWhere('name', $holder)->id]);
+        if ($exists) {
+            Part::factory()->unofficial()->create(['filename' => 'parts/u9001.dat']);
+        }
+
+        expect("0 Test\n0 Name: u9001.dat\n0 Author: Test User [TestUser]\n0 !LDRAW_ORG Unofficial_Part")
+            ->toHaveCheckResult($expected, 'UnknownPartNumberReserved');
+    })->with([
+        'reserved by someone else' => ['TestUser2', false, PartWarning::WarningUnknownNumberReserved],
+        'reserved by the author' => ['TestUser', false, true],
+        'replacing an existing part' => ['TestUser2', true, true],
+    ]);
+
+    test('check UnknownPartNumberReserved names the number and its holder', function () {
+        UnknownPartNumber::create(['number' => 9001, 'user_id' => User::firstWhere('name', 'TestUser2')->id]);
+        $part = new ParsedPartCollection("0 Test\n0 Name: u9001.dat\n0 Author: Test User [TestUser]\n0 !LDRAW_ORG Unofficial_Part");
+
+        $messages = app(PartChecker::class)->runSingle(UnknownPartNumberReserved::class, $part);
+
+        expect($messages->first()?->message())->toBe('u9001 is reserved by TestUser2, check with them before using it');
+    });
 
     test('check PatternPartDescription ignores the case of the Colour Combination keyword', function () {
         $text = "0 Brick Test\n0 Name: 3001p01.dat\n0 !LDRAW_ORG Unofficial_Part\n0 !KEYWORDS colour combination";

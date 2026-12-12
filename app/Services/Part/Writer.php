@@ -10,6 +10,7 @@ class Writer
 {
     public function __construct(
         protected GenerateHeader $generateHeader,
+        protected SyncUnknownPartNumber $syncUnknownPartNumber,
     ) {
     }
 
@@ -31,6 +32,7 @@ class Writer
 
         // normalize filename to all lowercase
         $upart->filename = Str::lower($upart->filename);
+        $this->syncUnknownPartNumber->handle($upart);
 
         $upart->setKeywords($keywords);
         $upart->setHistory($history);
