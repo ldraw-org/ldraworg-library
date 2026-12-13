@@ -1,7 +1,7 @@
 <?php
 
 use App\Enums\Permission;
-use App\Jobs\SyncForumAccounts;
+use App\Jobs\SyncForumGroups;
 use App\Livewire\Dashboard\Admin\Pages\UserManagePage;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -35,7 +35,7 @@ beforeEach(function () {
 
 function editUser(User $user, array $data): Testable
 {
-    Queue::fake([SyncForumAccounts::class]);
+    Queue::fake([SyncForumGroups::class]);
 
     return Livewire::test(UserManagePage::class)->callAction(TestAction::make('edit')->table($user), $data);
 }
@@ -69,7 +69,7 @@ it('queues a forum sync after saving a user', function () {
 
     editUser($this->user, ['realname' => 'New Name'])->assertHasNoFormErrors();
 
-    Queue::assertPushed(SyncForumAccounts::class);
+    Queue::assertPushed(SyncForumGroups::class);
 });
 
 it('offers the forum accounts matching a search that are not linked to a user', function () {

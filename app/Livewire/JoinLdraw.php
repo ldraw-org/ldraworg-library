@@ -7,7 +7,7 @@ use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Components\Html;
 use App\Enums\Permission;
-use App\Jobs\SyncForumAccounts;
+use App\Jobs\SyncForumGroups;
 use App\Models\Document\Document;
 use App\Services\Markdown\MarkdownService;
 use App\Settings\LibrarySettings;
@@ -102,7 +102,7 @@ class JoinLdraw extends Component implements HasSchemas
 
         Auth::user()->assignRole('LDraw Member');
         // Adds them to the forum group mapped to the LDraw Member role, if any
-        SyncForumAccounts::dispatch();
+        SyncForumGroups::dispatch();
 
         Notification::make()
             ->title('Membership Successful')

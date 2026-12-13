@@ -9,7 +9,7 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Utilities\Set;
 use App\Enums\License;
 use App\Enums\Permission;
-use App\Jobs\SyncForumAccounts;
+use App\Jobs\SyncForumGroups;
 use App\Livewire\Dashboard\BasicResourceManagePage;
 use App\Livewire\Tables\PartListTable;
 use App\Models\User;
@@ -83,14 +83,14 @@ class UserManagePage extends BasicResourceManagePage
                         $data['password'] = bcrypt(Str::random(40));
                         return $this->withForumAccount($data, null);
                     })
-                    ->after(fn () => SyncForumAccounts::dispatch())
+                    ->after(fn () => SyncForumGroups::dispatch())
                     ->visible(fn () => Auth::user()?->can('create', User::class))
             ])
             ->recordActions([
                 EditAction::make()
                     ->schema($this->formSchema())
                     ->mutateDataUsing(fn (array $data, User $record): array => $this->withForumAccount($data, $record))
-                    ->after(fn () => SyncForumAccounts::dispatch())
+                    ->after(fn () => SyncForumGroups::dispatch())
                     ->visible(fn (User $u) => Auth::user()?->can('update', $u))
             ]);
     }

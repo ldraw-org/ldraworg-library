@@ -11,10 +11,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Keeps linked users' forum usernames and last forum activity in step with the Discourse forum, through a
- * private forum group (ldraw.discourse.linked_users_group) holding every linked forum account. Reading the
- * group's members needs no staff rights, only ownership of the group. Writes go straight to the users
- * table, so a sync never fires the user observer.
+ * Keeps linked users in step with the Discourse forum through a private forum group
+ * (ldraw.discourse.linked_users_group) holding every linked forum account. Reading the group's members needs
+ * no staff rights, only ownership of the group.
+ *
+ * Forum usernames and activity change on the forum, so refreshActivity() only reads. Group memberships only
+ * change when the library changes a user, so syncGroups() writes and runs when that happens.
  */
 class ForumAccountSync
 {
@@ -25,20 +27,20 @@ class ForumAccountSync
     }
 
     /**
-     * Updates linked users' forum usernames and last forum activity from the linked users group, then brings
-     * the group's members in line with the linked users. Does nothing if the forum API is not configured.
+     * Updates linked users' forum usernames and last forum activity from the members of the linked users group.
+     * Never writes to the forum. Writes go straight to the users table, so it never fires the user observer.
+     * Does nothing if the forum API is not configured.
      *
      * @return int the number of users updated
      * @throws DiscourseRequestFailed
      */
-    public function sync(): int
+    public function refreshActivity(): int
     {
         if (!$this->discourse->isConfigured()) {
             return 0;
         }
 
-        $group = (string) config('ldraw.discourse.linked_users_group');
-        $members = $this->discourse->groupMembers($group)->keyBy('id');
+        $members = $this->discourse->groupMembers($this->linkedUsersGroup())->keyBy('id');
         $linked = User::whereNotNull('forum_user_id')->get(['id', 'forum_user_id', 'forum_username', 'forum_last_seen_at']);
 
         $updated = 0;
@@ -49,21 +51,30 @@ class ForumAccountSync
             }
         }
 
-        $this->syncMembers($group, $members, $linked->pluck('forum_user_id')->all());
-
         return $updated;
     }
 
     /**
-     * Adds linked users to the forum groups mapped to the roles they hold (LibrarySettings::$forum_role_groups).
-     * Members are never removed, as forum admins may also manage these groups. A group that fails, for example
-     * because it was renamed on the forum, is logged and the other groups still sync.
+     * Brings the linked users group's members in line with the linked users, then adds linked users to the
+     * forum groups mapped to the roles they hold (LibrarySettings::$forum_role_groups). Members of mapped groups
+     * are never removed, as forum admins may also manage those groups. A mapped group that fails, for example
+     * because it was renamed on the forum, is logged and the other groups still sync. Does nothing if the forum
+     * API is not configured.
+     *
+     * @throws DiscourseRequestFailed if the linked users group cannot be synced
      */
-    public function syncRoleGroups(): void
+    public function syncGroups(): void
     {
         if (!$this->discourse->isConfigured()) {
             return;
         }
+
+        $group = $this->linkedUsersGroup();
+        $this->syncMembers(
+            $group,
+            $this->discourse->groupMembers($group)->keyBy('id'),
+            User::whereNotNull('forum_user_id')->pluck('forum_user_id')->all()
+        );
 
         foreach ($this->settings->forum_role_groups as ['group' => $group, 'roles' => $roles]) {
             try {
@@ -72,6 +83,11 @@ class ForumAccountSync
                 Log::warning("Forum group {$group} was not synced: {$e->getMessage()}");
             }
         }
+    }
+
+    protected function linkedUsersGroup(): string
+    {
+        return (string) config('ldraw.discourse.linked_users_group');
     }
 
     /**

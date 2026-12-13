@@ -1,7 +1,10 @@
 <?php
 
 use App\Enums\EventType;
-use App\Jobs\SyncForumAccounts;
+use App\Jobs\RefreshForumActivity;
+use App\Jobs\SyncForumGroups;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use App\Models\Part\Part;
 use App\Models\User;
 use App\Settings\LibrarySettings;
@@ -24,7 +27,9 @@ beforeEach(function () {
     Http::preventStrayRequests();
 });
 
-it('updates linked users from the members of the linked users group', function () {
+it('updates linked users from the members of the linked users group without writing to the forum', function () {
+    app()['env'] = 'production';
+    User::factory()->create(['forum_user_id' => 5, 'forum_username' => 'not.yet.a.member']);
     $renamed = User::factory()->create(['forum_user_id' => 3, 'forum_username' => 'old.name']);
     $active = User::factory()->create(['forum_user_id' => 2, 'forum_username' => 'active', 'forum_last_seen_at' => '2026-12-01 08:00:00']);
     $hidden = User::factory()->create(['forum_user_id' => 4, 'forum_username' => 'hidden', 'forum_last_seen_at' => '2026-12-01 08:00:00']);
@@ -37,13 +42,14 @@ it('updates linked users from the members of the linked users group', function (
                 ['id' => 3, 'username' => 'new.name', 'last_seen_at' => '2026-12-12T11:00:00Z'],
                 ['id' => 2, 'username' => 'active', 'last_seen_at' => '2026-12-12T08:55:00Z'],
                 ['id' => 4, 'username' => 'hidden'],
+                ['id' => 9, 'username' => 'no.longer.linked'],
                 ['id' => 1, 'username' => 'ldraw-library', 'last_seen_at' => '2026-12-12T12:00:00Z'],
             ],
             'owners' => [['id' => 1, 'username' => 'ldraw-library'], ['id' => 6, 'username' => 'owner']],
         ]),
     ]);
 
-    SyncForumAccounts::dispatch();
+    RefreshForumActivity::dispatch();
 
     expect($owner->refresh()->forum_last_seen_at)->toEqual(CarbonImmutable::parse('2026-12-12 10:00:00'));
     expect($renamed->refresh())
@@ -72,7 +78,7 @@ it('adds linked users missing from the linked users group and removes members no
         'https://forums.test/groups/41/members.json' => Http::response(['success' => 'OK']),
     ]);
 
-    SyncForumAccounts::dispatch();
+    SyncForumGroups::dispatch();
 
     Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request['user_ids'] === '2');
     Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && $request['user_ids'] === '9');
@@ -99,7 +105,7 @@ it('adds linked users holding a mapped role to the forum group without removing 
         'https://forums.test/groups/12/members.json' => Http::response(['success' => 'OK']),
     ]);
 
-    SyncForumAccounts::dispatch();
+    SyncForumGroups::dispatch();
 
     Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request['user_ids'] === '2');
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'DELETE');
@@ -123,19 +129,27 @@ it('logs a mapped forum group that fails and still syncs the others', function (
         'https://forums.test/groups/13/members.json' => Http::response(['success' => 'OK']),
     ]);
 
-    SyncForumAccounts::dispatch();
+    SyncForumGroups::dispatch();
 
     Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message): bool => str_contains($message, 'Renamed'));
     Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request->url() === 'https://forums.test/groups/13/members.json');
 });
 
-it('skips the forum account sync when the forum api is not configured', function () {
+it('skips the forum sync when the forum api is not configured', function () {
     config(['ldraw.discourse.api_key' => null]);
     Http::fake();
 
-    SyncForumAccounts::dispatch();
+    RefreshForumActivity::dispatch();
+    SyncForumGroups::dispatch();
 
     Http::assertNothingSent();
+});
+
+it('refreshes forum activity hourly and only syncs forum groups when the library changes a user', function () {
+    $jobs = collect(app(Schedule::class)->events())->map(fn (Event $event): array => [$event->description, $event->expression]);
+
+    expect($jobs)->toContain([RefreshForumActivity::class, '0 * * * *'])
+        ->and($jobs->pluck(0))->not->toContain(SyncForumGroups::class);
 });
 
 it('links a linked author in the event list to a forum private message', function () {

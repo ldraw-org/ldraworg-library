@@ -1,9 +1,11 @@
 <?php
 
+use App\Jobs\SyncForumGroups;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 
 uses(RefreshDatabase::class);
@@ -15,6 +17,7 @@ beforeEach(function () {
         'ldraw.discourse.api_username' => 'ldraw-library',
     ]);
     Http::preventStrayRequests();
+    Queue::fake([SyncForumGroups::class]);
 });
 
 /**
@@ -54,6 +57,7 @@ it('links a user to the forum account named the way the import named it', functi
         ->forum_user_id->toBe(77)
         ->forum_username->toBe($forumUsername)
         ->forum_last_seen_at->toEqual(CarbonImmutable::parse('2026-12-10 08:00:00'));
+    Queue::assertPushed(SyncForumGroups::class);
 })->with([
     'plain' => ['jane.doe', 'jane.doe'],
     'with spaces' => ['Jane  Doe', 'Jane_Doe'],
@@ -114,6 +118,7 @@ it('leaves a user unlinked when several forum accounts have their name', functio
         ->assertSuccessful();
 
     expect($user->refresh()->forum_user_id)->toBeNull();
+    Queue::assertNotPushed(SyncForumGroups::class);
 });
 
 it('does not link a forum account already linked to another user', function () {
@@ -139,6 +144,7 @@ it('only lists the accounts it would link on a dry run', function () {
         ->assertSuccessful();
 
     expect($user->refresh()->forum_user_id)->toBeNull();
+    Queue::assertNotPushed(SyncForumGroups::class);
 });
 
 it('refuses to run without the forum api', function () {

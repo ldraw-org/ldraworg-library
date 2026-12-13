@@ -1,6 +1,6 @@
 <?php
 
-use App\Jobs\SyncForumAccounts;
+use App\Jobs\SyncForumGroups;
 use App\Livewire\JoinLdraw;
 use App\Models\Document\Document;
 use App\Models\User;
@@ -83,7 +83,7 @@ it('does not offer membership to a user without a linked forum account', functio
 });
 
 it('makes a linked user a member and queues a forum sync', function () {
-    Queue::fake([SyncForumAccounts::class]);
+    Queue::fake([SyncForumGroups::class]);
     Role::findOrCreate('LDraw Member');
     $user = actingAsForumUser();
     setJoinDocument(null);
@@ -94,5 +94,5 @@ it('makes a linked user a member and queues a forum sync', function () {
         ->assertHasNoFormErrors();
 
     expect($user->refresh()->hasRole('LDraw Member'))->toBeTrue();
-    Queue::assertPushed(SyncForumAccounts::class);
+    Queue::assertPushed(SyncForumGroups::class);
 });

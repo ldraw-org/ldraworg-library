@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Jobs\SyncForumGroups;
 use App\Models\User;
 use App\Services\External\Discourse;
 use App\Services\External\DiscourseRequestFailed;
@@ -74,6 +75,10 @@ class LinkForumAccounts extends Command
         $this->newLine(2);
 
         $this->info(($dryRun ? 'Would link ' : 'Linked ') . count($linked) . ' users to their forum accounts');
+        if (!$dryRun && $linked !== []) {
+            SyncForumGroups::dispatch();
+            $this->info('Queued adding them to their forum groups');
+        }
         if ($linked !== []) {
             $this->table(['User Name', 'Name', 'Forum Username', 'Matched By'], $linked);
         }

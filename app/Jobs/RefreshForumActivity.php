@@ -10,18 +10,16 @@ use Illuminate\Queue\Attributes\Queue;
 use Illuminate\Queue\Attributes\Timeout;
 
 /**
- * Refreshes linked users' forum usernames and last forum activity, keeps the forum's linked users group in
- * step with the linked users, and adds linked users to the forum groups mapped to their roles.
+ * Refreshes linked users' forum usernames and last forum activity. Only reads from the forum.
  */
 #[Timeout(300)]
 #[Queue('maintenance')]
-class SyncForumAccounts implements ShouldQueue, ShouldBeUnique
+class RefreshForumActivity implements ShouldQueue, ShouldBeUnique
 {
     use Queueable;
 
     public function handle(ForumAccountSync $sync): void
     {
-        $sync->sync();
-        $sync->syncRoleGroups();
+        $sync->refreshActivity();
     }
 }
