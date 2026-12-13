@@ -15,6 +15,8 @@ use App\Settings\LibrarySettings;
 use Closure;
 use Filament\Forms\Components\Repeater;
 use Spatie\Permission\Models\Role;
+use Filament\Actions\Concerns\InteractsWithActions;
+use Filament\Actions\Contracts\HasActions;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Forms\Components\KeyValue;
@@ -27,8 +29,9 @@ use Livewire\Component;
 /**
  * @property \Filament\Schemas\Schema $form
  */
-class LibrarySettingsPage extends Component implements HasSchemas
+class LibrarySettingsPage extends Component implements HasActions, HasSchemas
 {
+    use InteractsWithActions;
     use InteractsWithSchemas;
 
     public ?array $data = [];
