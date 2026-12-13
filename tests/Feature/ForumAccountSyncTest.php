@@ -4,10 +4,13 @@ use App\Enums\EventType;
 use App\Jobs\SyncForumAccounts;
 use App\Models\Part\Part;
 use App\Models\User;
+use App\Settings\LibrarySettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -98,6 +101,56 @@ it('adds linked users missing from the linked users group and removes members no
     Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request['user_ids'] === '2');
     Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && $request['user_ids'] === '9');
     Http::assertSentCount(4);
+});
+
+it('adds linked users holding a mapped role to the forum group without removing anyone', function () {
+    app()['env'] = 'production';
+    $settings = app(LibrarySettings::class);
+    $settings->forum_role_groups = [['group' => 'PTReview', 'roles' => ['Part Reviewer', 'Senior Reviewer']]];
+    $settings->save();
+    User::factory()->create(['forum_user_id' => 2])->assignRole(Role::findOrCreate('Part Reviewer'));
+    User::factory()->create(['forum_user_id' => 3])->assignRole(Role::findOrCreate('Senior Reviewer'));
+    User::factory()->create()->assignRole(Role::findOrCreate('Part Reviewer'));
+    User::factory()->create(['forum_user_id' => 4])->assignRole(Role::findOrCreate('Part Author'));
+    Http::fake([
+        'https://forums.test/groups/library_users/members.json*' => Http::response(['members' => [
+            ['id' => 2, 'username' => 'u2'], ['id' => 3, 'username' => 'u3'], ['id' => 4, 'username' => 'u4'],
+        ]]),
+        'https://forums.test/groups/PTReview/members.json*' => Http::response(['members' => [
+            ['id' => 3, 'username' => 'u3'], ['id' => 8, 'username' => 'added.by.forum.admin'],
+        ]]),
+        'https://forums.test/groups/PTReview.json' => Http::response(['group' => ['id' => 12]]),
+        'https://forums.test/groups/12/members.json' => Http::response(['success' => 'OK']),
+    ]);
+
+    SyncForumAccounts::dispatch();
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request['user_ids'] === '2');
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'DELETE');
+});
+
+it('logs a mapped forum group that fails and still syncs the others', function () {
+    app()['env'] = 'production';
+    Log::spy();
+    $settings = app(LibrarySettings::class);
+    $settings->forum_role_groups = [
+        ['group' => 'Renamed', 'roles' => ['Part Author']],
+        ['group' => 'PTSubmit', 'roles' => ['Part Author']],
+    ];
+    $settings->save();
+    User::factory()->create(['forum_user_id' => 2])->assignRole(Role::findOrCreate('Part Author'));
+    Http::fake([
+        'https://forums.test/groups/library_users/members.json*' => Http::response(['members' => [['id' => 2, 'username' => 'u2']]]),
+        'https://forums.test/groups/Renamed/members.json*' => Http::response(['errors' => ['not found']], 404),
+        'https://forums.test/groups/PTSubmit/members.json*' => Http::response(['members' => []]),
+        'https://forums.test/groups/PTSubmit.json' => Http::response(['group' => ['id' => 13]]),
+        'https://forums.test/groups/13/members.json' => Http::response(['success' => 'OK']),
+    ]);
+
+    SyncForumAccounts::dispatch();
+
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn (string $message): bool => str_contains($message, 'Renamed'));
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request->url() === 'https://forums.test/groups/13/members.json');
 });
 
 it('skips the forum account sync when the forum api is not configured', function () {

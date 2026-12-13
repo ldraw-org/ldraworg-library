@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Permission;
+use App\Jobs\SyncForumAccounts;
 use App\Livewire\Dashboard\Admin\Pages\UserManagePage;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -8,6 +9,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -33,6 +35,8 @@ beforeEach(function () {
 
 function editUser(User $user, array $data): Testable
 {
+    Queue::fake([SyncForumAccounts::class]);
+
     return Livewire::test(UserManagePage::class)->callAction(TestAction::make('edit')->table($user), $data);
 }
 
@@ -58,6 +62,14 @@ it('links a user to the forum account picked without changing their names', func
         ->forum_last_seen_at->toEqual(CarbonImmutable::parse('2026-12-10 08:00:00'))
         ->name->toBe('library.name')
         ->realname->toBe('Library Name');
+});
+
+it('queues a forum sync after saving a user', function () {
+    Http::fake();
+
+    editUser($this->user, ['realname' => 'New Name'])->assertHasNoFormErrors();
+
+    Queue::assertPushed(SyncForumAccounts::class);
 });
 
 it('offers the forum accounts matching a search that are not linked to a user', function () {

@@ -6,7 +6,9 @@ use App\Models\User;
 use App\Services\External\Discourse;
 use App\Services\External\DiscourseRequestFailed;
 use App\Services\External\DiscourseUser;
+use App\Settings\LibrarySettings;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Keeps linked users' forum usernames and last forum activity in step with the Discourse forum, through a
@@ -17,7 +19,8 @@ use Carbon\CarbonImmutable;
 class ForumAccountSync
 {
     public function __construct(
-        protected Discourse $discourse
+        protected Discourse $discourse,
+        protected LibrarySettings $settings,
     ) {
     }
 
@@ -75,6 +78,51 @@ class ForumAccountSync
         $this->syncMembers($group, $members->keys()->all(), $linked->pluck('forum_user_id')->all());
 
         return $updated;
+    }
+
+    /**
+     * Adds linked users to the forum groups mapped to the roles they hold (LibrarySettings::$forum_role_groups).
+     * Members are never removed, as forum admins may also manage these groups. A group that fails, for example
+     * because it was renamed on the forum, is logged and the other groups still sync.
+     */
+    public function syncRoleGroups(): void
+    {
+        if (!$this->discourse->isConfigured()) {
+            return;
+        }
+
+        foreach ($this->settings->forum_role_groups as ['group' => $group, 'roles' => $roles]) {
+            try {
+                $this->addRoleHolders($group, $roles);
+            } catch (DiscourseRequestFailed $e) {
+                Log::warning("Forum group {$group} was not synced: {$e->getMessage()}");
+            }
+        }
+    }
+
+    /**
+     * @param array<int, string> $roles
+     * @throws DiscourseRequestFailed
+     */
+    protected function addRoleHolders(string $group, array $roles): void
+    {
+        $roleHolderIds = User::whereNotNull('forum_user_id')
+            ->whereHas('roles', fn ($query) => $query->whereIn('name', $roles))
+            ->pluck('forum_user_id')
+            ->all();
+        if ($roleHolderIds === []) {
+            return;
+        }
+
+        $memberIds = $this->discourse->groupMembers($group)->pluck('id')->all();
+        $toAdd = array_values(array_diff($roleHolderIds, $memberIds));
+        if ($toAdd === []) {
+            return;
+        }
+
+        $groupId = $this->discourse->groupId($group)
+            ?? throw new DiscourseRequestFailed("The forum has no group named {$group}");
+        $this->discourse->addGroupMembers($groupId, $toAdd);
     }
 
     /**

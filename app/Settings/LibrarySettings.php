@@ -45,6 +45,13 @@ class LibrarySettings extends Settings
     public ?int $join_document_id = null;
 
     /**
+     * Forum groups that linked users holding any of the listed roles are added to: a list of
+     * ['group' => forum group name, 'roles' => role names]. The shape is not declared as a var tag, because
+     * spatie/laravel-settings parses property docblocks for casts and cannot read array shapes.
+     */
+    public array $forum_role_groups = [];
+
+    /**
      * The document shown on the Join LDraw.org page, or null when none is set or it no longer exists.
      */
     public function joinDocument(): ?Document
