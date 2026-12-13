@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\External\Discourse;
 use App\Services\External\DiscourseRequestFailed;
 use App\Services\External\DiscourseUser;
+use Illuminate\Support\Str;
 
 /**
  * Finds the forum account that belongs to a library user, through the same rules the MyBB to Discourse import
@@ -19,6 +20,10 @@ class ForumAccountMatcher
 {
     /** Display-name search results checked before giving up. */
     protected const int SEARCH_LIMIT = 10;
+
+    /** The forum's min_username_length and max_username_length settings. */
+    protected const int MIN_USERNAME_LENGTH = 3;
+    protected const int MAX_USERNAME_LENGTH = 20;
 
     public function __construct(
         protected Discourse $discourse
@@ -67,8 +72,8 @@ class ForumAccountMatcher
     }
 
     /**
-     * The forum username the import made from a MyBB login name: an email address keeps only its local part
-     * and whitespace becomes underscores.
+     * The forum username the import made from a MyBB login name: an email address keeps only its local part, then
+     * Discourse's own rules for ASCII usernames apply (UserNameSuggester::fix_username).
      */
     protected function forumUsername(string $name): string
     {
@@ -77,6 +82,15 @@ class ForumAccountMatcher
             $name = explode('@', $name)[0];
         }
 
-        return preg_replace('/\s+/', '_', $name);
+        $name = Str::ascii($name);
+        $name = preg_replace('/[^\w.-]/', '_', $name);
+        $name = preg_replace('/\A[^a-zA-Z0-9_]+/', '', $name);
+        $name = preg_replace('/\.(js|json|css|htm|html|xml|jpg|jpeg|png|gif|bmp|ico|tif|tiff|woff)\z/i', '_', $name);
+        $name = preg_replace('/[^a-zA-Z0-9]+\z/', '', $name);
+        $name = preg_replace('/[-_.]{2,}/', '_', $name);
+
+        $name = preg_replace('/[^a-zA-Z0-9]+\z/', '', substr($name, 0, self::MAX_USERNAME_LENGTH));
+
+        return str_pad($name, self::MIN_USERNAME_LENGTH, '1');
     }
 }

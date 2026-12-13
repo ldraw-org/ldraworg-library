@@ -58,6 +58,11 @@ it('links a user to the forum account named the way the import named it', functi
     'plain' => ['jane.doe', 'jane.doe'],
     'with spaces' => ['Jane  Doe', 'Jane_Doe'],
     'email address' => ['jane@example.com', 'jane'],
+    'too long' => ['Resident_Evil_Mastermind', 'Resident_Evil_Master'],
+    'invalid characters' => ["TheRoamin'Candle", 'TheRoamin_Candle'],
+    'too short' => ['UR', 'UR1'],
+    'accented' => ['Röder', 'Roder'],
+    'repeated and trailing special characters' => ['jane__doe.', 'jane_doe'],
 ]);
 
 it('trusts the MyBB uid over the display name when the forum makes it public', function () {
