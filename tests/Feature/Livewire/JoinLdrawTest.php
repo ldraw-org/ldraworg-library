@@ -1,23 +1,24 @@
 <?php
 
+use App\Jobs\SyncForumGroups;
 use App\Livewire\JoinLdraw;
 use App\Models\Document\Document;
-use App\Models\Mybb\MybbUser;
 use App\Models\User;
 use App\Settings\LibrarySettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
 /**
- * Signs in a user whose forum account is set in memory, so the page never queries the forum database.
+ * Signs in a user whose account is linked to a forum account.
  */
 function actingAsForumUser(): User
 {
-    $user = User::factory()->create();
-    $user->setRelation('forum_user', new MybbUser());
+    $user = User::factory()->create(['forum_user_id' => 42, 'forum_username' => 'forum.user']);
     test()->actingAs($user);
 
     return $user;
@@ -67,3 +68,31 @@ it('does not let the browser change the identity check result', function () {
 
     Livewire::test(JoinLdraw::class)->set('meetsId', false);
 })->throws(CannotUpdateLockedPropertyException::class);
+
+it('sends a guest to the login page', function () {
+    Livewire::test(JoinLdraw::class)->assertRedirect('/login');
+});
+
+it('does not offer membership to a user without a linked forum account', function () {
+    $this->actingAs(User::factory()->create());
+
+    Livewire::test(JoinLdraw::class)
+        ->assertSee('You currently do not meet the identity verification requirements')
+        ->call('joinOrg')
+        ->assertForbidden();
+});
+
+it('makes a linked user a member and queues a forum sync', function () {
+    Queue::fake([SyncForumGroups::class]);
+    Role::findOrCreate('LDraw Member');
+    $user = actingAsForumUser();
+    setJoinDocument(null);
+
+    Livewire::test(JoinLdraw::class)
+        ->fillForm(['age-check' => true, 'person-check' => true])
+        ->call('joinOrg')
+        ->assertHasNoFormErrors();
+
+    expect($user->refresh()->hasRole('LDraw Member'))->toBeTrue();
+    Queue::assertPushed(SyncForumGroups::class);
+});

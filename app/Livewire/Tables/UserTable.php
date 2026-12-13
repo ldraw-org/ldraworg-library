@@ -34,6 +34,10 @@ class UserTable extends BasicTable
                     ->label('Last Library Action')
                     ->since()
                     ->sortable(),
+                TextColumn::make('forum_last_seen_at')
+                    ->label('Last Forum Activity')
+                    ->since()
+                    ->sortable(),
             ])
             ->filters([
                 SelectFilter::make('roles')

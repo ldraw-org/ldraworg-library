@@ -18,6 +18,19 @@ return [
     // Enable Part library debug logging
     'library_debug' => env('LIBRARY_DEBUG', false),
 
+    // The LDraw.org Discourse forum. The API key belongs to a forum user (api_username) with no staff rights,
+    // who owns linked_users_group (a private group of every forum account linked to a library user, read for
+    // their last forum activity) and the groups the library adds members to.
+    // Only production writes to the forum. internal_ip, when set, sends API calls to that address over the
+    // internal network while still using the public url's hostname and TLS certificate.
+    'discourse' => [
+        'url' => env('DISCOURSE_URL', 'https://forums.ldraw.org'),
+        'api_key' => env('DISCOURSE_API_KEY'),
+        'api_username' => env('DISCOURSE_API_USERNAME'),
+        'internal_ip' => env('DISCOURSE_INTERNAL_IP'),
+        'linked_users_group' => env('DISCOURSE_LINKED_USERS_GROUP', 'library_users'),
+    ],
+
     // Choose between cloudflare disk or local storage
     'archive_disk' => env('ARCHIVE_DISK', 'local'),
 

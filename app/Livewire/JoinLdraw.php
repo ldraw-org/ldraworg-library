@@ -6,11 +6,9 @@ use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Components\Html;
-use App\Enums\License;
 use App\Enums\Permission;
-use App\Models\Mybb\MybbUser;
+use App\Jobs\SyncForumGroups;
 use App\Models\Document\Document;
-use App\Models\User;
 use App\Services\Markdown\MarkdownService;
 use App\Settings\LibrarySettings;
 use Filament\Forms\Components\Checkbox;
@@ -20,11 +18,13 @@ use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\HtmlString;
-use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 
+/**
+ * Lets a signed-in user whose account is linked to a forum account become an LDraw.org member.
+ */
 class JoinLdraw extends Component implements HasSchemas
 {
     use InteractsWithSchemas;
@@ -35,23 +35,16 @@ class JoinLdraw extends Component implements HasSchemas
 
     public function mount()
     {
-        if (Auth::check() && Auth::user()->can(Permission::LdrawMemberAccess)) {
-            $this->redirectIntended();
-        }
-
-        if (!Auth::check() || is_null(Auth::user()->forum_user)) {
-            $user = MybbUser::findFromCookie();
-        } else {
-            $user = Auth::user()->forum_user;
-        }
-
-        if (is_null($user)) {
+        if (!Auth::check()) {
             $this->redirect('/login');
             return;
         }
 
-        $this->meetsId = !is_null(Auth::user()?->forum_user) || $user->inGroup(config('ldraw.mybb-groups')['Registered'])
-            || $user->inGroup(config('ldraw.mybb-groups')['Administrators']);
+        if (Auth::user()->can(Permission::LdrawMemberAccess)) {
+            $this->redirectIntended();
+        }
+
+        $this->meetsId = !is_null(Auth::user()->forum_user_id);
     }
 
     public function form(Schema $schema): Schema
@@ -107,22 +100,9 @@ class JoinLdraw extends Component implements HasSchemas
         abort_unless($this->meetsId, 403);
         $this->form->getState();
 
-        if (!Auth::check()) {
-            $u = MybbUser::findFromCookie();
-            $user = User::create([
-                'name' => $u->loginname,
-                'realname' => $u->username,
-                'license' => License::CC_BY_4,
-                'forum_user_id' => $u->uid,
-                'password' => bcrypt(Str::random(40)),
-                'email' => $u->email,
-            ]);
-        } else {
-            $user = Auth::user();
-        }
-        $user->forum_user->addGroup(config('ldraw.mybb-groups')['LDraw Member']);
-        $user->forum_user->save();
-        $user->assignRole('LDraw Member');
+        Auth::user()->assignRole('LDraw Member');
+        // Adds them to the forum group mapped to the LDraw Member role, if any
+        SyncForumGroups::dispatch();
 
         Notification::make()
             ->title('Membership Successful')

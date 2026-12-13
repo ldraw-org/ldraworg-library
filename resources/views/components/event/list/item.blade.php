@@ -5,7 +5,11 @@
         <x-event.icon :$event />
         <div class="flex flex-row space-x-2 place-items-center font-bold">
             <div>
-                {{ $authorString }}
+                @if($forumMessageUrl !== null)
+                    <a class="text-blue-500 visited:text-violet-500 hover:text-blue-300 hover:underline" href="{{ $forumMessageUrl }}" title="Send a private message on the LDraw.org forum">{{ $authorString }}</a>
+                @else
+                    {{ $authorString }}
+                @endif
             </div>
             @if($authorIcon !== null)
                 <div class="flex flex-row">

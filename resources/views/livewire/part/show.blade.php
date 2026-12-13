@@ -145,7 +145,7 @@
                     </x-accordion>
                 @endif
                 @forelse ($part->orderedEvents()->unofficial() as $event)
-                    <x-event.list.item class="p-2" :$event wire:key="part-event-{{$event->id}}" />
+                    <x-event.list.item class="p-2" :$event :$part wire:key="part-event-{{$event->id}}" />
                 @empty
                     <div>No Events</div>
                 @endforelse
