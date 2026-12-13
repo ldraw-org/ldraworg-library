@@ -18,6 +18,14 @@ return [
     // Enable Part library debug logging
     'library_debug' => env('LIBRARY_DEBUG', false),
 
+    // The LDraw.org Discourse forum. The API key belongs to an admin user (api_username) and is only used
+    // from queued jobs and commands; the forum allows 60 admin API requests a minute by default.
+    'discourse' => [
+        'url' => env('DISCOURSE_URL', 'https://forums.ldraw.org'),
+        'api_key' => env('DISCOURSE_API_KEY'),
+        'api_username' => env('DISCOURSE_API_USERNAME', 'system'),
+    ],
+
     // Choose between cloudflare disk or local storage
     'archive_disk' => env('ARCHIVE_DISK', 'local'),
 
