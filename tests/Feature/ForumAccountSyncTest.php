@@ -55,21 +55,24 @@ it('updates linked users from the members of the linked users group', function (
     $renamed = User::factory()->create(['forum_user_id' => 3, 'forum_username' => 'old.name']);
     $active = User::factory()->create(['forum_user_id' => 2, 'forum_username' => 'active', 'forum_last_seen_at' => '2026-12-01 08:00:00']);
     $hidden = User::factory()->create(['forum_user_id' => 4, 'forum_username' => 'hidden', 'forum_last_seen_at' => '2026-12-01 08:00:00']);
+    $owner = User::factory()->create(['forum_user_id' => 6, 'forum_username' => 'owner']);
     $unlinked = User::factory()->create();
     Http::fake([
         'https://forums.test/groups/library_users/members.json*' => Http::response([
             'members' => [
+                ['id' => 6, 'username' => 'owner', 'last_seen_at' => '2026-12-12T10:00:00Z'],
                 ['id' => 3, 'username' => 'new.name', 'last_seen_at' => '2026-12-12T11:00:00Z'],
                 ['id' => 2, 'username' => 'active', 'last_seen_at' => '2026-12-12T08:55:00Z'],
                 ['id' => 4, 'username' => 'hidden'],
                 ['id' => 1, 'username' => 'ldraw-library', 'last_seen_at' => '2026-12-12T12:00:00Z'],
             ],
-            'owners' => [['id' => 1, 'username' => 'ldraw-library']],
+            'owners' => [['id' => 1, 'username' => 'ldraw-library'], ['id' => 6, 'username' => 'owner']],
         ]),
     ]);
 
     SyncForumAccounts::dispatch();
 
+    expect($owner->refresh()->forum_last_seen_at)->toEqual(CarbonImmutable::parse('2026-12-12 10:00:00'));
     expect($renamed->refresh())
         ->forum_username->toBe('new.name')
         ->forum_last_seen_at->toEqual(CarbonImmutable::parse('2026-12-12 11:00:00'));

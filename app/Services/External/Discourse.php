@@ -77,7 +77,7 @@ class Discourse
             'limit' => min($limit, self::USER_SEARCH_LIMIT),
         ])->json('users') ?? [];
 
-        return collect($users)->map(DiscourseUser::fromArray(...));
+        return collect($users)->map(fn (array $user): DiscourseUser => DiscourseUser::fromArray($user));
     }
 
     /**
@@ -93,9 +93,8 @@ class Discourse
     }
 
     /**
-     * Every member of the group with this name who is not one of its owners, with their name and last forum
-     * activity. Owners are left to the forum's admins. Discourse leaves out the activity of members who hide
-     * their profile.
+     * Every member of the group with this name, owners included and flagged, with their name and last forum
+     * activity. Discourse leaves out bot accounts, and the activity of members who hide their profile.
      *
      * @return Collection<int, DiscourseUser>
      * @throws DiscourseRequestFailed if the group does not exist or a page fails
@@ -114,8 +113,8 @@ class Discourse
             $page = $response->json('members');
             $ownerIds = array_column($response->json('owners') ?? [], 'id');
             $members->push(...array_map(
-                DiscourseUser::fromArray(...),
-                array_filter($page, fn (array $member): bool => !in_array($member['id'], $ownerIds, true))
+                fn (array $member): DiscourseUser => DiscourseUser::fromArray($member, in_array($member['id'], $ownerIds, true)),
+                $page
             ));
             $offset += self::GROUP_BATCH_SIZE;
         } while (count($page) === self::GROUP_BATCH_SIZE);

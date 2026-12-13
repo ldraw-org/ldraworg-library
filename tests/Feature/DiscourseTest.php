@@ -75,7 +75,7 @@ it('looks up a group id by name and returns null for an unknown group', function
         ->and($discourse->groupId('missing'))->toBeNull();
 });
 
-it('pages through every member of a group other than its owners', function () {
+it('pages through every member of a group, flagging its owners', function () {
     Http::fake([
         'https://forums.test/groups/part_authors/members.json*' => Http::sequence()
             ->push(['members' => forumUserRows(1000, 1, '2026-12-10T12:00:00Z'), 'owners' => [['id' => 5, 'username' => 'user5']]])
@@ -84,8 +84,8 @@ it('pages through every member of a group other than its owners', function () {
 
     $members = app(Discourse::class)->groupMembers('part_authors');
 
-    expect($members)->toHaveCount(1001)
-        ->and($members->pluck('id'))->not->toContain(5)
+    expect($members)->toHaveCount(1002)
+        ->and($members->where('isGroupOwner', true)->pluck('id')->all())->toBe([5])
         ->and($members->first()->lastSeenAt)->toEqual(CarbonImmutable::parse('2026-12-10T12:00:00Z'));
     Http::assertSent(fn (Request $request): bool => $request['limit'] === 1000 && $request['offset'] === 1000);
 });

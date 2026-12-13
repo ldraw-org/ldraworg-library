@@ -8,6 +8,7 @@ use App\Services\External\DiscourseRequestFailed;
 use App\Services\External\DiscourseUser;
 use App\Settings\LibrarySettings;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -75,7 +76,7 @@ class ForumAccountSync
             }
         }
 
-        $this->syncMembers($group, $members->keys()->all(), $linked->pluck('forum_user_id')->all());
+        $this->syncMembers($group, $members, $linked->pluck('forum_user_id')->all());
 
         return $updated;
     }
@@ -145,14 +146,19 @@ class ForumAccountSync
     }
 
     /**
-     * @param array<int, int> $memberIds
+     * Owners are left to the forum's admins: they already count as members and are never removed.
+     *
+     * @param Collection<int, DiscourseUser> $members
      * @param array<int, int> $linkedIds
      * @throws DiscourseRequestFailed
      */
-    protected function syncMembers(string $group, array $memberIds, array $linkedIds): void
+    protected function syncMembers(string $group, Collection $members, array $linkedIds): void
     {
-        $toAdd = array_values(array_diff($linkedIds, $memberIds));
-        $toRemove = array_values(array_diff($memberIds, $linkedIds));
+        $toAdd = array_values(array_diff($linkedIds, $members->keys()->all()));
+        $toRemove = array_values(array_diff(
+            $members->reject(fn (DiscourseUser $member): bool => $member->isGroupOwner)->keys()->all(),
+            $linkedIds
+        ));
         if ($toAdd === [] && $toRemove === []) {
             return;
         }
