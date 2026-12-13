@@ -10,16 +10,17 @@ use Illuminate\Queue\Attributes\Queue;
 use Illuminate\Queue\Attributes\Timeout;
 
 /**
- * Refreshes the forum username and last forum activity of linked users seen on the forum recently.
+ * Refreshes linked users' forum usernames and last forum activity, and keeps the forum's linked users group
+ * in step with the linked users.
  */
 #[Timeout(300)]
 #[Queue('maintenance')]
-class SyncForumActivity implements ShouldQueue, ShouldBeUnique
+class SyncForumAccounts implements ShouldQueue, ShouldBeUnique
 {
     use Queueable;
 
     public function handle(ForumAccountSync $sync): void
     {
-        $sync->syncRecentActivity();
+        $sync->sync();
     }
 }

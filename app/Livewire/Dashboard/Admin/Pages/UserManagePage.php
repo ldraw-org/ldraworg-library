@@ -174,8 +174,8 @@ class UserManagePage extends BasicResourceManagePage
     }
 
     /**
-     * When adding a user, fills the user name, real name and email from the forum account picked. Editing a user
-     * never changes their names, as they appear in the Author lines of their parts.
+     * When adding a user, fills the user name and real name from the forum account picked. Editing a user never
+     * changes their names, as they appear in the Author lines of their parts.
      */
     protected function fillFromForumAccount(?string $username, Set $set, string $operation): void
     {
@@ -195,15 +195,6 @@ class UserManagePage extends BasicResourceManagePage
         $set('name', $account->username);
         if (!is_null($account->name)) {
             $set('realname', $account->name);
-        }
-
-        try {
-            $email = app(Discourse::class)->userEmail($account->username);
-        } catch (DiscourseRequestFailed) {
-            return;
-        }
-        if (!is_null($email)) {
-            $set('email', $email);
         }
     }
 

@@ -13,7 +13,7 @@ beforeEach(function () {
     config([
         'ldraw.discourse.url' => 'https://forums.test',
         'ldraw.discourse.api_key' => 'test-key',
-        'ldraw.discourse.api_username' => 'system',
+        'ldraw.discourse.api_username' => 'ldraw-library',
     ]);
     Http::preventStrayRequests();
 });
@@ -42,25 +42,13 @@ it('finds a forum user by username with the api credentials', function () {
 
     expect($user)->toEqual(new DiscourseUser(42, 'orion.p', CarbonImmutable::parse('2026-12-01T10:00:00.000Z')));
     Http::assertSent(fn (Request $request): bool => $request->hasHeader('Api-Key', 'test-key')
-        && $request->hasHeader('Api-Username', 'system'));
+        && $request->hasHeader('Api-Username', 'ldraw-library'));
 });
 
 it('returns null for a username the forum does not have', function () {
     Http::fake(['https://forums.test/u/nobody.json' => Http::response(['errors' => ['not found']], 404)]);
 
     expect(app(Discourse::class)->findUser('nobody'))->toBeNull();
-});
-
-it('gets a forum user by id and returns null for an unknown id', function () {
-    Http::fake([
-        'https://forums.test/admin/users/42.json' => Http::response(['id' => 42, 'username' => 'orion.p', 'last_seen_at' => null]),
-        'https://forums.test/admin/users/43.json' => Http::response(['errors' => ['not found']], 404),
-    ]);
-
-    $discourse = app(Discourse::class);
-
-    expect($discourse->getUser(42))->toEqual(new DiscourseUser(42, 'orion.p'))
-        ->and($discourse->getUser(43))->toBeNull();
 });
 
 it('searches forum users by username or name', function () {
@@ -75,52 +63,6 @@ it('searches forum users by username or name', function () {
     Http::assertSent(fn (Request $request): bool => $request['term'] === 'ja' && $request['limit'] === 50);
 });
 
-it('gets the email of a forum account and returns null for an unknown account', function () {
-    Http::fake([
-        'https://forums.test/u/jane.doe/emails.json' => Http::response(['email' => 'jane@example.test', 'secondary_emails' => []]),
-        'https://forums.test/u/nobody/emails.json' => Http::response(['errors' => ['not found']], 404),
-    ]);
-
-    $discourse = app(Discourse::class);
-
-    expect($discourse->userEmail('jane.doe'))->toBe('jane@example.test')
-        ->and($discourse->userEmail('nobody'))->toBeNull();
-});
-
-it('pages through recently seen users until one was seen before the cutoff', function () {
-    Http::fake([
-        'https://forums.test/admin/users/list/active.json*' => Http::sequence()
-            ->push(forumUserRows(100, 1, '2026-12-10T12:00:00Z'))
-            ->push([
-                ['id' => 101, 'username' => 'user101', 'last_seen_at' => '2026-12-10T08:00:00Z'],
-                ['id' => 102, 'username' => 'user102', 'last_seen_at' => '2026-12-09T23:59:59Z'],
-                ['id' => 103, 'username' => 'user103', 'last_seen_at' => '2026-12-09T20:00:00Z'],
-            ])
-            ->push(forumUserRows(100, 200, '2026-12-10T12:00:00Z')),
-    ]);
-
-    $users = app(Discourse::class)->usersSeenSince(CarbonImmutable::parse('2026-12-10T00:00:00Z'));
-
-    expect($users->pluck('id')->all())->toBe(range(1, 101));
-    Http::assertSentCount(2);
-    Http::assertSent(fn (Request $request): bool => $request['order'] === 'seen' && $request['page'] === 2);
-});
-
-it('stops listing recently seen users at a short page or a user never seen', function () {
-    Http::fake([
-        'https://forums.test/admin/users/list/active.json*' => Http::response([
-            ['id' => 1, 'username' => 'user1', 'last_seen_at' => '2026-12-10T12:00:00Z'],
-            ['id' => 2, 'username' => 'user2', 'last_seen_at' => null],
-            ['id' => 3, 'username' => 'user3', 'last_seen_at' => '2026-12-10T12:00:00Z'],
-        ]),
-    ]);
-
-    $users = app(Discourse::class)->usersSeenSince(CarbonImmutable::parse('2026-12-10T00:00:00Z'));
-
-    expect($users->pluck('id')->all())->toBe([1]);
-    Http::assertSentCount(1);
-});
-
 it('looks up a group id by name and returns null for an unknown group', function () {
     Http::fake([
         'https://forums.test/groups/part_authors.json' => Http::response(['group' => ['id' => 41, 'name' => 'part_authors']]),
@@ -133,22 +75,24 @@ it('looks up a group id by name and returns null for an unknown group', function
         ->and($discourse->groupId('missing'))->toBeNull();
 });
 
-it('pages through every member of a group', function () {
+it('pages through every member of a group other than its owners', function () {
     Http::fake([
         'https://forums.test/groups/part_authors/members.json*' => Http::sequence()
-            ->push(['members' => forumUserRows(1000, 1, '2026-12-10T12:00:00Z')])
-            ->push(['members' => forumUserRows(2, 1001, '2026-12-10T12:00:00Z')]),
+            ->push(['members' => forumUserRows(1000, 1, '2026-12-10T12:00:00Z'), 'owners' => [['id' => 5, 'username' => 'user5']]])
+            ->push(['members' => forumUserRows(2, 1001, '2026-12-10T12:00:00Z'), 'owners' => [['id' => 5, 'username' => 'user5']]]),
     ]);
 
     $members = app(Discourse::class)->groupMembers('part_authors');
 
-    expect($members)->toHaveCount(1002);
+    expect($members)->toHaveCount(1001)
+        ->and($members->pluck('id'))->not->toContain(5)
+        ->and($members->first()->lastSeenAt)->toEqual(CarbonImmutable::parse('2026-12-10T12:00:00Z'));
     Http::assertSent(fn (Request $request): bool => $request['limit'] === 1000 && $request['offset'] === 1000);
 });
 
 it('adds group members in batches of 1000', function () {
     app()['env'] = 'production';
-    Http::fake(['https://forums.test/admin/groups/41/members.json' => Http::response(['success' => 'OK'])]);
+    Http::fake(['https://forums.test/groups/41/members.json' => Http::response(['success' => 'OK'])]);
 
     app(Discourse::class)->addGroupMembers(41, range(1, 1001));
 
@@ -159,7 +103,7 @@ it('adds group members in batches of 1000', function () {
 it('treats adding users who are all already members as done', function () {
     app()['env'] = 'production';
     Http::fake([
-        'https://forums.test/admin/groups/41/members.json' => Http::response(['errors' => ['user1 is already a member']], 422),
+        'https://forums.test/groups/41/members.json' => Http::response(['errors' => ['user1 is already a member']], 422),
     ]);
 
     app(Discourse::class)->addGroupMembers(41, [1]);
@@ -169,7 +113,7 @@ it('treats adding users who are all already members as done', function () {
 
 it('removes group members', function () {
     app()['env'] = 'production';
-    Http::fake(['https://forums.test/admin/groups/41/members.json' => Http::response(['success' => 'OK'])]);
+    Http::fake(['https://forums.test/groups/41/members.json' => Http::response(['success' => 'OK'])]);
 
     app(Discourse::class)->removeGroupMembers(41, [5, 7]);
 
@@ -189,9 +133,9 @@ it('skips forum writes outside production', function () {
 });
 
 it('throws when the forum rejects a request', function () {
-    Http::fake(['https://forums.test/admin/users/42.json' => Http::response(['errors' => ['invalid access']], 403)]);
+    Http::fake(['https://forums.test/u/orion.p.json' => Http::response(['errors' => ['invalid access']], 403)]);
 
-    app(Discourse::class)->getUser(42);
+    app(Discourse::class)->findUser('orion.p');
 })->throws(DiscourseRequestFailed::class, 'HTTP 403');
 
 it('connects to the internal ip while keeping the forum hostname', function () {

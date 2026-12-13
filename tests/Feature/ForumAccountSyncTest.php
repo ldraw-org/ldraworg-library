@@ -1,7 +1,7 @@
 <?php
 
 use App\Enums\EventType;
-use App\Jobs\SyncForumActivity;
+use App\Jobs\SyncForumAccounts;
 use App\Models\Part\Part;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -15,7 +15,8 @@ beforeEach(function () {
     config([
         'ldraw.discourse.url' => 'https://forums.test',
         'ldraw.discourse.api_key' => 'test-key',
-        'ldraw.discourse.api_username' => 'system',
+        'ldraw.discourse.api_username' => 'ldraw-library',
+        'ldraw.discourse.linked_users_group' => 'library_users',
     ]);
     Http::preventStrayRequests();
 });
@@ -47,36 +48,63 @@ it('refuses a links file it cannot read', function () {
         ->assertFailed();
 });
 
-it('updates linked users seen on the forum since shortly before the newest stored activity', function () {
-    $newest = User::factory()->create(['forum_user_id' => 1, 'forum_username' => 'newest', 'forum_last_seen_at' => '2026-12-12 09:00:00']);
-    $justBefore = User::factory()->create(['forum_user_id' => 2, 'forum_username' => 'before', 'forum_last_seen_at' => '2026-12-12 08:00:00']);
+it('updates linked users from the members of the linked users group', function () {
     $renamed = User::factory()->create(['forum_user_id' => 3, 'forum_username' => 'old.name']);
+    $active = User::factory()->create(['forum_user_id' => 2, 'forum_username' => 'active', 'forum_last_seen_at' => '2026-12-01 08:00:00']);
+    $hidden = User::factory()->create(['forum_user_id' => 4, 'forum_username' => 'hidden', 'forum_last_seen_at' => '2026-12-01 08:00:00']);
     $unlinked = User::factory()->create();
     Http::fake([
-        'https://forums.test/admin/users/list/active.json*' => Http::response([
-            ['id' => 3, 'username' => 'new.name', 'last_seen_at' => '2026-12-12T11:00:00Z'],
-            ['id' => 99, 'username' => 'not.linked', 'last_seen_at' => '2026-12-12T10:30:00Z'],
-            ['id' => 2, 'username' => 'before', 'last_seen_at' => '2026-12-12T08:55:00Z'],
-            ['id' => 1, 'username' => 'newest', 'last_seen_at' => '2026-12-12T08:45:00Z'],
+        'https://forums.test/groups/library_users/members.json*' => Http::response([
+            'members' => [
+                ['id' => 3, 'username' => 'new.name', 'last_seen_at' => '2026-12-12T11:00:00Z'],
+                ['id' => 2, 'username' => 'active', 'last_seen_at' => '2026-12-12T08:55:00Z'],
+                ['id' => 4, 'username' => 'hidden'],
+                ['id' => 1, 'username' => 'ldraw-library', 'last_seen_at' => '2026-12-12T12:00:00Z'],
+            ],
+            'owners' => [['id' => 1, 'username' => 'ldraw-library']],
         ]),
     ]);
 
-    SyncForumActivity::dispatch();
+    SyncForumAccounts::dispatch();
 
     expect($renamed->refresh())
         ->forum_username->toBe('new.name')
         ->forum_last_seen_at->toEqual(CarbonImmutable::parse('2026-12-12 11:00:00'));
-    expect($justBefore->refresh()->forum_last_seen_at)->toEqual(CarbonImmutable::parse('2026-12-12 08:55:00'));
-    expect($newest->refresh()->forum_last_seen_at)->toEqual(CarbonImmutable::parse('2026-12-12 09:00:00'));
+    expect($active->refresh()->forum_last_seen_at)->toEqual(CarbonImmutable::parse('2026-12-12 08:55:00'));
+    expect($hidden->refresh()->forum_last_seen_at)->toEqual(CarbonImmutable::parse('2026-12-01 08:00:00'));
     expect($unlinked->refresh()->forum_user_id)->toBeNull();
-    Http::assertSent(fn (Request $request): bool => $request['order'] === 'seen');
+    Http::assertSentCount(1);
 });
 
-it('skips the forum activity sync when the forum api is not configured', function () {
+it('adds linked users missing from the linked users group and removes members no longer linked', function () {
+    app()['env'] = 'production';
+    User::factory()->create(['forum_user_id' => 1, 'forum_username' => 'member']);
+    User::factory()->create(['forum_user_id' => 2, 'forum_username' => 'newly.linked']);
+    Http::fake([
+        'https://forums.test/groups/library_users/members.json*' => Http::response([
+            'members' => [
+                ['id' => 1, 'username' => 'member'],
+                ['id' => 9, 'username' => 'unlinked'],
+                ['id' => 50, 'username' => 'ldraw-library'],
+            ],
+            'owners' => [['id' => 50, 'username' => 'ldraw-library']],
+        ]),
+        'https://forums.test/groups/library_users.json' => Http::response(['group' => ['id' => 41]]),
+        'https://forums.test/groups/41/members.json' => Http::response(['success' => 'OK']),
+    ]);
+
+    SyncForumAccounts::dispatch();
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && $request['user_ids'] === '2');
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && $request['user_ids'] === '9');
+    Http::assertSentCount(4);
+});
+
+it('skips the forum account sync when the forum api is not configured', function () {
     config(['ldraw.discourse.api_key' => null]);
     Http::fake();
 
-    SyncForumActivity::dispatch();
+    SyncForumAccounts::dispatch();
 
     Http::assertNothingSent();
 });

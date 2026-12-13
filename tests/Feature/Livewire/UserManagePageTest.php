@@ -6,7 +6,6 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Select;
-use Illuminate\Http\Client\Request;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
@@ -20,7 +19,7 @@ beforeEach(function () {
     config([
         'ldraw.discourse.url' => 'https://forums.test',
         'ldraw.discourse.api_key' => 'test-key',
-        'ldraw.discourse.api_username' => 'system',
+        'ldraw.discourse.api_username' => 'ldraw-library',
     ]);
     Http::preventStrayRequests();
 
@@ -59,7 +58,6 @@ it('links a user to the forum account picked without changing their names', func
         ->forum_last_seen_at->toEqual(CarbonImmutable::parse('2026-12-10 08:00:00'))
         ->name->toBe('library.name')
         ->realname->toBe('Library Name');
-    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/emails.json'));
 });
 
 it('offers the forum accounts matching a search that are not linked to a user', function () {
@@ -86,17 +84,16 @@ it('does not search the forum for fewer than two characters', function () {
     Http::assertNothingSent();
 });
 
-it('fills a new user\'s names and email from the forum account picked', function () {
+it('fills a new user\'s names from the forum account picked', function () {
     $this->actingAs(User::factory()->create()->assignRole('Super Admin'));
     Http::fake([
         'https://forums.test/u/jane.doe.json' => Http::response(['user' => ['id' => 77, 'username' => 'jane.doe', 'name' => 'Jane Doe']]),
-        'https://forums.test/u/jane.doe/emails.json' => Http::response(['email' => 'jane@example.test']),
     ]);
 
     Livewire::test(UserManagePage::class)
         ->mountAction(TestAction::make('create')->table())
         ->fillForm(['forum_username' => 'jane.doe'])
-        ->assertSchemaStateSet(['name' => 'jane.doe', 'realname' => 'Jane Doe', 'email' => 'jane@example.test']);
+        ->assertSchemaStateSet(['name' => 'jane.doe', 'realname' => 'Jane Doe']);
 });
 
 it('rejects a forum username that has no forum account', function () {

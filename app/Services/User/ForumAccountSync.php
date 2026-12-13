@@ -4,21 +4,18 @@ namespace App\Services\User;
 
 use App\Models\User;
 use App\Services\External\Discourse;
+use App\Services\External\DiscourseRequestFailed;
 use App\Services\External\DiscourseUser;
 use Carbon\CarbonImmutable;
 
 /**
- * Keeps each linked user's forum username and last forum activity in step with the Discourse forum.
- * Writes go straight to the users table, so a sync never fires the user observer.
+ * Keeps linked users' forum usernames and last forum activity in step with the Discourse forum, through a
+ * private forum group (ldraw.discourse.linked_users_group) holding every linked forum account. Reading the
+ * group's members needs no staff rights, only ownership of the group. Writes go straight to the users
+ * table, so a sync never fires the user observer.
  */
 class ForumAccountSync
 {
-    /** Reach back past the newest stored activity, so users seen while the last sync ran are not missed. */
-    protected const int SYNC_OVERLAP_MINUTES = 10;
-
-    /** How far back the first sync looks when no linked user has any forum activity yet. */
-    protected const int FIRST_SYNC_HOURS = 24;
-
     public function __construct(
         protected Discourse $discourse
     ) {
@@ -51,39 +48,74 @@ class ForumAccountSync
     }
 
     /**
-     * Updates linked users seen on the forum since the newest activity already stored. Does nothing if the forum
-     * API is not configured.
+     * Updates linked users' forum usernames and last forum activity from the linked users group, then brings
+     * the group's members in line with the linked users. Does nothing if the forum API is not configured.
      *
      * @return int the number of users updated
+     * @throws DiscourseRequestFailed
      */
-    public function syncRecentActivity(): int
+    public function sync(): int
     {
         if (!$this->discourse->isConfigured()) {
             return 0;
         }
 
-        $newest = User::max('forum_last_seen_at');
-        $since = is_null($newest)
-            ? CarbonImmutable::now()->subHours(self::FIRST_SYNC_HOURS)
-            : CarbonImmutable::parse($newest)->subMinutes(self::SYNC_OVERLAP_MINUTES);
-
-        $seen = $this->discourse->usersSeenSince($since)->keyBy('id');
-        if ($seen->isEmpty()) {
-            return 0;
-        }
+        $group = (string) config('ldraw.discourse.linked_users_group');
+        $members = $this->discourse->groupMembers($group)->keyBy('id');
+        $linked = User::whereNotNull('forum_user_id')->get(['id', 'forum_user_id', 'forum_username', 'forum_last_seen_at']);
 
         $updated = 0;
-        User::whereIn('forum_user_id', $seen->keys())
-            ->get(['id', 'forum_user_id'])
-            ->each(function (User $user) use ($seen, &$updated): void {
-                /** @var DiscourseUser $account */
-                $account = $seen->get($user->forum_user_id);
-                $updated += User::whereKey($user->id)->update([
-                    'forum_username' => $account->username,
-                    'forum_last_seen_at' => $account->lastSeenAt,
-                ]);
-            });
+        foreach ($linked as $user) {
+            $member = $members->get($user->forum_user_id);
+            if (!is_null($member)) {
+                $updated += $this->updateFromMember($user, $member);
+            }
+        }
+
+        $this->syncMembers($group, $members->keys()->all(), $linked->pluck('forum_user_id')->all());
 
         return $updated;
+    }
+
+    /**
+     * Activity is only replaced, never cleared, as Discourse leaves it out for members who hide their profile.
+     */
+    protected function updateFromMember(User $user, DiscourseUser $member): int
+    {
+        $changes = [];
+        if ($member->username !== $user->forum_username) {
+            $changes['forum_username'] = $member->username;
+        }
+        if (
+            !is_null($member->lastSeenAt)
+            && (is_null($user->forum_last_seen_at) || !$member->lastSeenAt->equalTo($user->forum_last_seen_at))
+        ) {
+            $changes['forum_last_seen_at'] = $member->lastSeenAt;
+        }
+
+        return $changes === [] ? 0 : User::whereKey($user->id)->update($changes);
+    }
+
+    /**
+     * @param array<int, int> $memberIds
+     * @param array<int, int> $linkedIds
+     * @throws DiscourseRequestFailed
+     */
+    protected function syncMembers(string $group, array $memberIds, array $linkedIds): void
+    {
+        $toAdd = array_values(array_diff($linkedIds, $memberIds));
+        $toRemove = array_values(array_diff($memberIds, $linkedIds));
+        if ($toAdd === [] && $toRemove === []) {
+            return;
+        }
+
+        $groupId = $this->discourse->groupId($group)
+            ?? throw new DiscourseRequestFailed("The forum has no group named {$group}");
+        if ($toAdd !== []) {
+            $this->discourse->addGroupMembers($groupId, $toAdd);
+        }
+        if ($toRemove !== []) {
+            $this->discourse->removeGroupMembers($groupId, $toRemove);
+        }
     }
 }

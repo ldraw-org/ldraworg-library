@@ -2,7 +2,6 @@
 
 namespace App\Services\External;
 
-use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
@@ -14,8 +13,9 @@ use Throwable;
 
 /**
  * Client for the LDraw.org Discourse forum's API. Forum and Library accounts stay separate; this only
- * reads forum accounts and manages forum group membership. Call it from queued jobs or commands, never
- * while rendering a page.
+ * reads forum accounts and manages forum group membership. The API user needs no staff rights: it only
+ * searches and reads users, and changes the members of groups it owns. Call it from queued jobs, commands
+ * or admin form interactions, never while rendering a page.
  *
  * Only production writes to the forum; elsewhere writes are logged and skipped, while reads still go through.
  */
@@ -27,9 +27,6 @@ class Discourse
 
     /** Longest wait honoured from a 429 Retry-After header before retrying. */
     protected const int MAX_RETRY_WAIT_SECONDS = 60;
-
-    /** Users per page of the admin user list (fixed by Discourse). */
-    protected const int USER_LIST_PAGE_SIZE = 100;
 
     /** Most results Discourse returns from one user search. */
     protected const int USER_SEARCH_LIMIT = 50;
@@ -68,18 +65,6 @@ class Discourse
     }
 
     /**
-     * The forum account with this id, or null if there is none.
-     *
-     * @throws DiscourseRequestFailed
-     */
-    public function getUser(int $id): ?DiscourseUser
-    {
-        $response = $this->send('get', "/admin/users/{$id}.json", allowedStatuses: [404]);
-
-        return $response->notFound() ? null : DiscourseUser::fromArray($response->json());
-    }
-
-    /**
      * Forum accounts whose username or name matches the search term, best matches first.
      *
      * @return Collection<int, DiscourseUser>
@@ -96,45 +81,6 @@ class Discourse
     }
 
     /**
-     * The primary email address of the forum account. Discourse records each lookup in its staff action log.
-     *
-     * @throws DiscourseRequestFailed
-     */
-    public function userEmail(string $username): ?string
-    {
-        $response = $this->send('get', '/u/' . rawurlencode($username) . '/emails.json', allowedStatuses: [404]);
-
-        return $response->notFound() ? null : $response->json('email');
-    }
-
-    /**
-     * Active forum accounts seen at or after $since, most recently seen first.
-     *
-     * @return Collection<int, DiscourseUser>
-     * @throws DiscourseRequestFailed
-     */
-    public function usersSeenSince(CarbonInterface $since): Collection
-    {
-        $users = collect();
-
-        for ($page = 1; ; $page++) {
-            $rows = $this->send('get', '/admin/users/list/active.json', ['order' => 'seen', 'page' => $page])->json();
-
-            foreach ($rows as $row) {
-                $user = DiscourseUser::fromArray($row);
-                if (is_null($user->lastSeenAt) || $user->lastSeenAt->lt($since)) {
-                    return $users;
-                }
-                $users->push($user);
-            }
-
-            if (count($rows) < self::USER_LIST_PAGE_SIZE) {
-                return $users;
-            }
-        }
-    }
-
-    /**
      * The id of the group with this name, or null if there is none.
      *
      * @throws DiscourseRequestFailed
@@ -147,7 +93,9 @@ class Discourse
     }
 
     /**
-     * Every member of the group with this name (owners included).
+     * Every member of the group with this name who is not one of its owners, with their name and last forum
+     * activity. Owners are left to the forum's admins. Discourse leaves out the activity of members who hide
+     * their profile.
      *
      * @return Collection<int, DiscourseUser>
      * @throws DiscourseRequestFailed if the group does not exist or a page fails
@@ -164,7 +112,11 @@ class Discourse
             ]);
 
             $page = $response->json('members');
-            $members->push(...array_map(DiscourseUser::fromArray(...), $page));
+            $ownerIds = array_column($response->json('owners') ?? [], 'id');
+            $members->push(...array_map(
+                DiscourseUser::fromArray(...),
+                array_filter($page, fn (array $member): bool => !in_array($member['id'], $ownerIds, true))
+            ));
             $offset += self::GROUP_BATCH_SIZE;
         } while (count($page) === self::GROUP_BATCH_SIZE);
 
@@ -172,7 +124,7 @@ class Discourse
     }
 
     /**
-     * Adds the forum users to the group. Users already in it are skipped.
+     * Adds the forum users to a group the API user owns, without notifying them. Users already in it are skipped.
      *
      * @param array<int, int> $userIds
      * @throws DiscourseRequestFailed
@@ -185,12 +137,12 @@ class Discourse
 
         foreach (array_chunk(array_values(array_unique($userIds)), self::GROUP_BATCH_SIZE) as $chunk) {
             // Discourse answers 422 when every user given is already a member
-            $this->send('put', "/admin/groups/{$groupId}/members.json", ['user_ids' => implode(',', $chunk)], allowedStatuses: [422]);
+            $this->send('put', "/groups/{$groupId}/members.json", ['user_ids' => implode(',', $chunk)], allowedStatuses: [422]);
         }
     }
 
     /**
-     * Removes the forum users from the group. Users not in it are skipped.
+     * Removes the forum users from a group the API user owns. Users not in it are skipped.
      *
      * @param array<int, int> $userIds
      * @throws DiscourseRequestFailed
@@ -202,7 +154,7 @@ class Discourse
         }
 
         foreach (array_chunk(array_values(array_unique($userIds)), self::GROUP_BATCH_SIZE) as $chunk) {
-            $this->send('delete', "/admin/groups/{$groupId}/members.json", ['user_ids' => implode(',', $chunk)]);
+            $this->send('delete', "/groups/{$groupId}/members.json", ['user_ids' => implode(',', $chunk)]);
         }
     }
 
