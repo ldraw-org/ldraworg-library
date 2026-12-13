@@ -63,6 +63,30 @@ it('gets a forum user by id and returns null for an unknown id', function () {
         ->and($discourse->getUser(43))->toBeNull();
 });
 
+it('searches forum users by username or name', function () {
+    Http::fake(['https://forums.test/u/search/users.json*' => Http::response(['users' => [
+        ['id' => 77, 'username' => 'jane.doe', 'name' => 'Jane Doe', 'avatar_template' => '/a.png'],
+        ['id' => 78, 'username' => 'jim', 'name' => '', 'avatar_template' => '/b.png'],
+    ]])]);
+
+    $users = app(Discourse::class)->searchUsers('ja', 80);
+
+    expect($users->all())->toEqual([new DiscourseUser(77, 'jane.doe', name: 'Jane Doe'), new DiscourseUser(78, 'jim')]);
+    Http::assertSent(fn (Request $request): bool => $request['term'] === 'ja' && $request['limit'] === 50);
+});
+
+it('gets the email of a forum account and returns null for an unknown account', function () {
+    Http::fake([
+        'https://forums.test/u/jane.doe/emails.json' => Http::response(['email' => 'jane@example.test', 'secondary_emails' => []]),
+        'https://forums.test/u/nobody/emails.json' => Http::response(['errors' => ['not found']], 404),
+    ]);
+
+    $discourse = app(Discourse::class);
+
+    expect($discourse->userEmail('jane.doe'))->toBe('jane@example.test')
+        ->and($discourse->userEmail('nobody'))->toBeNull();
+});
+
 it('pages through recently seen users until one was seen before the cutoff', function () {
     Http::fake([
         'https://forums.test/admin/users/list/active.json*' => Http::sequence()

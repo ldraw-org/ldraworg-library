@@ -31,6 +31,9 @@ class Discourse
     /** Users per page of the admin user list (fixed by Discourse). */
     protected const int USER_LIST_PAGE_SIZE = 100;
 
+    /** Most results Discourse returns from one user search. */
+    protected const int USER_SEARCH_LIMIT = 50;
+
     /** Discourse's maximum for both listing group members and adding them in one call. */
     protected const int GROUP_BATCH_SIZE = 1000;
 
@@ -74,6 +77,34 @@ class Discourse
         $response = $this->send('get', "/admin/users/{$id}.json", allowedStatuses: [404]);
 
         return $response->notFound() ? null : DiscourseUser::fromArray($response->json());
+    }
+
+    /**
+     * Forum accounts whose username or name matches the search term, best matches first.
+     *
+     * @return Collection<int, DiscourseUser>
+     * @throws DiscourseRequestFailed
+     */
+    public function searchUsers(string $term, int $limit = 20): Collection
+    {
+        $users = $this->send('get', '/u/search/users.json', [
+            'term' => $term,
+            'limit' => min($limit, self::USER_SEARCH_LIMIT),
+        ])->json('users') ?? [];
+
+        return collect($users)->map(DiscourseUser::fromArray(...));
+    }
+
+    /**
+     * The primary email address of the forum account. Discourse records each lookup in its staff action log.
+     *
+     * @throws DiscourseRequestFailed
+     */
+    public function userEmail(string $username): ?string
+    {
+        $response = $this->send('get', '/u/' . rawurlencode($username) . '/emails.json', allowedStatuses: [404]);
+
+        return $response->notFound() ? null : $response->json('email');
     }
 
     /**

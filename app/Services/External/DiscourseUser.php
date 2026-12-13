@@ -13,11 +13,12 @@ readonly class DiscourseUser
         public int $id,
         public string $username,
         public ?CarbonImmutable $lastSeenAt = null,
+        public ?string $name = null,
     ) {
     }
 
     /**
-     * @param array{id: int, username: string, last_seen_at?: ?string} $data
+     * @param array{id: int, username: string, last_seen_at?: ?string, name?: ?string} $data
      */
     public static function fromArray(array $data): self
     {
@@ -25,6 +26,7 @@ readonly class DiscourseUser
             (int) $data['id'],
             $data['username'],
             isset($data['last_seen_at']) ? CarbonImmutable::parse($data['last_seen_at']) : null,
+            ($data['name'] ?? '') === '' ? null : $data['name'],
         );
     }
 }

@@ -6,6 +6,7 @@ use Filament\Actions\CreateAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Fieldset;
+use Filament\Schemas\Components\Utilities\Set;
 use App\Enums\License;
 use App\Enums\Permission;
 use App\Livewire\Dashboard\BasicResourceManagePage;
@@ -94,10 +95,14 @@ class UserManagePage extends BasicResourceManagePage
     protected function formSchema(): array
     {
         return [
-            TextInput::make('forum_username')
+            Select::make('forum_username')
                 ->label('Forum Username')
-                ->helperText('Their LDraw.org forum username. Leave blank if they have no forum account.')
-                ->maxLength(255)
+                ->helperText('Search the LDraw.org forum by username or name. Leave blank if they have no forum account.')
+                ->searchable()
+                ->getSearchResultsUsing(fn (string $search): array => $this->forumSearchResults($search))
+                ->getOptionLabelUsing(fn (string $value): string => $value)
+                ->live()
+                ->afterStateUpdated(fn (?string $state, Set $set, string $operation) => $this->fillFromForumAccount($state, $set, $operation))
                 ->rules([fn (?User $record): Closure => $this->forumUsernameRule($record)]),
             TextInput::make('name')
                 ->required()
@@ -139,6 +144,67 @@ class UserManagePage extends BasicResourceManagePage
                 ])
                 ->columns(3),
         ];
+    }
+
+    /**
+     * Forum accounts matching the search that are not yet linked to a user, labelled with their name.
+     *
+     * @return array<string, string> labels keyed by forum username
+     */
+    protected function forumSearchResults(string $search): array
+    {
+        if (mb_strlen(trim($search)) < 2) {
+            return [];
+        }
+
+        try {
+            $accounts = app(Discourse::class)->searchUsers(trim($search));
+        } catch (DiscourseRequestFailed) {
+            return [];
+        }
+
+        $linked = User::whereIn('forum_user_id', $accounts->pluck('id'))->pluck('forum_user_id')->all();
+
+        return $accounts
+            ->reject(fn (DiscourseUser $account): bool => in_array($account->id, $linked, true))
+            ->mapWithKeys(fn (DiscourseUser $account): array => [
+                $account->username => is_null($account->name) ? $account->username : "{$account->username} ({$account->name})",
+            ])
+            ->all();
+    }
+
+    /**
+     * When adding a user, fills the user name, real name and email from the forum account picked. Editing a user
+     * never changes their names, as they appear in the Author lines of their parts.
+     */
+    protected function fillFromForumAccount(?string $username, Set $set, string $operation): void
+    {
+        if ($operation !== 'create' || blank($username)) {
+            return;
+        }
+
+        try {
+            $account = $this->forumAccount($username);
+        } catch (DiscourseRequestFailed) {
+            return;
+        }
+        if (is_null($account)) {
+            return;
+        }
+
+        $set('name', $account->username);
+        if (!is_null($account->name)) {
+            $set('realname', $account->name);
+        }
+
+        try {
+            $email = app(Discourse::class)->userEmail($account->username);
+        } catch (DiscourseRequestFailed) {
+            return;
+        }
+        if (!is_null($email)) {
+            $set('email', $email);
+        }
     }
 
     /**
