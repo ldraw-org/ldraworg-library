@@ -20,10 +20,13 @@ return [
 
     // The LDraw.org Discourse forum. The API key belongs to an admin user (api_username) and is only used
     // from queued jobs and commands; the forum allows 60 admin API requests a minute by default.
+    // Only production writes to the forum. internal_ip, when set, sends API calls to that address over the
+    // internal network while still using the public url's hostname and TLS certificate.
     'discourse' => [
         'url' => env('DISCOURSE_URL', 'https://forums.ldraw.org'),
         'api_key' => env('DISCOURSE_API_KEY'),
         'api_username' => env('DISCOURSE_API_USERNAME', 'system'),
+        'internal_ip' => env('DISCOURSE_INTERNAL_IP'),
     ],
 
     // Choose between cloudflare disk or local storage

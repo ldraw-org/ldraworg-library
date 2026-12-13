@@ -9,12 +9,15 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
  * Client for the LDraw.org Discourse forum's API. Forum and Library accounts stay separate; this only
  * reads forum accounts and manages forum group membership. Call it from queued jobs or commands, never
  * while rendering a page.
+ *
+ * Only production writes to the forum; elsewhere writes are logged and skipped, while reads still go through.
  */
 class Discourse
 {
@@ -34,12 +37,14 @@ class Discourse
     protected string $url;
     protected string $apiKey;
     protected string $apiUsername;
+    protected string $internalIp;
 
     public function __construct()
     {
         $this->url = rtrim((string) config('ldraw.discourse.url'), '/');
         $this->apiKey = (string) config('ldraw.discourse.api_key');
         $this->apiUsername = (string) config('ldraw.discourse.api_username');
+        $this->internalIp = (string) config('ldraw.discourse.internal_ip');
     }
 
     public function isConfigured(): bool
@@ -143,6 +148,10 @@ class Discourse
      */
     public function addGroupMembers(int $groupId, array $userIds): void
     {
+        if (!$this->writesAllowed("add users to group {$groupId}", $userIds)) {
+            return;
+        }
+
         foreach (array_chunk(array_values(array_unique($userIds)), self::GROUP_BATCH_SIZE) as $chunk) {
             // Discourse answers 422 when every user given is already a member
             $this->send('put', "/admin/groups/{$groupId}/members.json", ['user_ids' => implode(',', $chunk)], allowedStatuses: [422]);
@@ -157,6 +166,10 @@ class Discourse
      */
     public function removeGroupMembers(int $groupId, array $userIds): void
     {
+        if (!$this->writesAllowed("remove users from group {$groupId}", $userIds)) {
+            return;
+        }
+
         foreach (array_chunk(array_values(array_unique($userIds)), self::GROUP_BATCH_SIZE) as $chunk) {
             $this->send('delete', "/admin/groups/{$groupId}/members.json", ['user_ids' => implode(',', $chunk)]);
         }
@@ -204,9 +217,26 @@ class Discourse
         return $response;
     }
 
+    /**
+     * Only production changes the forum, so development and test sites can read live forum data safely.
+     *
+     * @param array<int, int> $userIds
+     */
+    protected function writesAllowed(string $action, array $userIds): bool
+    {
+        if (app()->isProduction()) {
+            return true;
+        }
+
+        Log::info("Skipped Discourse write outside production: {$action}", ['user_ids' => $userIds]);
+
+        return false;
+    }
+
     protected function client(): PendingRequest
     {
         return Http::baseUrl($this->url)
+            ->withOptions($this->connectionOptions())
             ->withHeaders([
                 'Api-Key' => $this->apiKey,
                 'Api-Username' => $this->apiUsername,
@@ -221,6 +251,25 @@ class Discourse
                     || ($e instanceof RequestException && ($e->response->status() === 429 || $e->response->serverError())),
                 throw: false,
             );
+    }
+
+    /**
+     * With an internal IP set, connect to the forum over the internal network while keeping the public
+     * hostname for the Host header and the TLS certificate check.
+     *
+     * @return array{curl?: array<int, array<int, string>>}
+     */
+    protected function connectionOptions(): array
+    {
+        if ($this->internalIp === '') {
+            return [];
+        }
+
+        $scheme = parse_url($this->url, PHP_URL_SCHEME);
+        $host = parse_url($this->url, PHP_URL_HOST);
+        $port = parse_url($this->url, PHP_URL_PORT) ?? ($scheme === 'http' ? 80 : 443);
+
+        return ['curl' => [CURLOPT_RESOLVE => ["{$host}:{$port}:{$this->internalIp}"]]];
     }
 
     protected function retryDelayMilliseconds(int $attempt, Throwable $e): int

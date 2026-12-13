@@ -6,6 +6,7 @@ use App\Services\External\DiscourseUser;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 
 beforeEach(function () {
@@ -122,6 +123,7 @@ it('pages through every member of a group', function () {
 });
 
 it('adds group members in batches of 1000', function () {
+    app()['env'] = 'production';
     Http::fake(['https://forums.test/admin/groups/41/members.json' => Http::response(['success' => 'OK'])]);
 
     app(Discourse::class)->addGroupMembers(41, range(1, 1001));
@@ -131,6 +133,7 @@ it('adds group members in batches of 1000', function () {
 });
 
 it('treats adding users who are all already members as done', function () {
+    app()['env'] = 'production';
     Http::fake([
         'https://forums.test/admin/groups/41/members.json' => Http::response(['errors' => ['user1 is already a member']], 422),
     ]);
@@ -141,6 +144,7 @@ it('treats adding users who are all already members as done', function () {
 });
 
 it('removes group members', function () {
+    app()['env'] = 'production';
     Http::fake(['https://forums.test/admin/groups/41/members.json' => Http::response(['success' => 'OK'])]);
 
     app(Discourse::class)->removeGroupMembers(41, [5, 7]);
@@ -148,11 +152,48 @@ it('removes group members', function () {
     Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && $request['user_ids'] === '5,7');
 });
 
-it('throws when the forum rejects a request', function () {
-    Http::fake(['https://forums.test/admin/groups/41/members.json' => Http::response(['errors' => ['invalid access']], 403)]);
+it('skips forum writes outside production', function () {
+    Log::spy();
+    Http::fake();
 
-    app(Discourse::class)->removeGroupMembers(41, [5]);
+    $discourse = app(Discourse::class);
+    $discourse->addGroupMembers(41, [5]);
+    $discourse->removeGroupMembers(41, [7]);
+
+    Http::assertNothingSent();
+    Log::shouldHaveReceived('info')->twice();
+});
+
+it('throws when the forum rejects a request', function () {
+    Http::fake(['https://forums.test/admin/users/42.json' => Http::response(['errors' => ['invalid access']], 403)]);
+
+    app(Discourse::class)->getUser(42);
 })->throws(DiscourseRequestFailed::class, 'HTTP 403');
+
+it('connects to the internal ip while keeping the forum hostname', function () {
+    config(['ldraw.discourse.internal_ip' => '10.0.0.5']);
+    $resolve = null;
+    Http::fake(['https://forums.test/groups/part_authors.json' => function (Request $request, array $options) use (&$resolve) {
+        $resolve = $options['curl'][CURLOPT_RESOLVE] ?? null;
+        return Http::response(['group' => ['id' => 41]]);
+    }]);
+
+    app(Discourse::class)->groupId('part_authors');
+
+    expect($resolve)->toBe(['forums.test:443:10.0.0.5']);
+});
+
+it('resolves the forum hostname normally without an internal ip', function () {
+    $options = null;
+    Http::fake(['https://forums.test/groups/part_authors.json' => function (Request $request, array $sent) use (&$options) {
+        $options = $sent;
+        return Http::response(['group' => ['id' => 41]]);
+    }]);
+
+    app(Discourse::class)->groupId('part_authors');
+
+    expect($options)->not->toHaveKey('curl');
+});
 
 it('waits for the Retry-After time before retrying a rate limited request', function () {
     Sleep::fake();
