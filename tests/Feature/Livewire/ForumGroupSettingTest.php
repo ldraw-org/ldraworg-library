@@ -4,6 +4,7 @@ use App\Enums\Permission;
 use App\Livewire\Dashboard\Admin\Pages\LibrarySettingsPage;
 use App\Models\User;
 use App\Settings\LibrarySettings;
+use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
@@ -23,6 +24,14 @@ beforeEach(function () {
     $admin->givePermissionTo(Permission::SiteSettingsEdit->value);
     $this->actingAs($admin);
     Role::findOrCreate('Part Reviewer');
+});
+
+it('adds a forum group row', function () {
+    $component = Livewire::test(LibrarySettingsPage::class)
+        ->callAction(TestAction::make('add')->schemaComponent('forum_role_groups'))
+        ->assertHasNoErrors();
+
+    expect($component->get('data.forum_role_groups'))->toHaveCount(1);
 });
 
 it('saves the forum groups mapped to library roles', function () {
