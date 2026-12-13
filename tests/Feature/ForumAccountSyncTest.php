@@ -24,33 +24,6 @@ beforeEach(function () {
     Http::preventStrayRequests();
 });
 
-it('links users to their imported forum accounts and lists the users left unlinked', function () {
-    $imported = User::factory()->create(['mybb_user_id' => 10]);
-    $alreadyLinked = User::factory()->create(['mybb_user_id' => 11, 'forum_user_id' => 500, 'forum_username' => 'kept']);
-    $notImported = User::factory()->create(['mybb_user_id' => 12, 'name' => 'never_imported']);
-    $csv = tempnam(sys_get_temp_dir(), 'forum-links');
-    file_put_contents($csv, "10,201,new.name,2026-12-01T10:00:00Z\n11,202,other,\n99,203,ghost,\n");
-
-    $this->artisan('lib:import-forum-links', ['file' => $csv])
-        ->expectsOutputToContain('Linked 1 users')
-        ->expectsOutputToContain('never_imported')
-        ->assertSuccessful();
-
-    expect($imported->refresh())
-        ->forum_user_id->toBe(201)
-        ->forum_username->toBe('new.name')
-        ->forum_last_seen_at->toEqual(CarbonImmutable::parse('2026-12-01 10:00:00'));
-    expect($alreadyLinked->refresh())->forum_user_id->toBe(500)->forum_username->toBe('kept');
-    expect($notImported->refresh()->forum_user_id)->toBeNull();
-    unlink($csv);
-});
-
-it('refuses a links file it cannot read', function () {
-    $this->artisan('lib:import-forum-links', ['file' => '/no/such/file.csv'])
-        ->expectsOutputToContain('Cannot read')
-        ->assertFailed();
-});
-
 it('updates linked users from the members of the linked users group', function () {
     $renamed = User::factory()->create(['forum_user_id' => 3, 'forum_username' => 'old.name']);
     $active = User::factory()->create(['forum_user_id' => 2, 'forum_username' => 'active', 'forum_last_seen_at' => '2026-12-01 08:00:00']);

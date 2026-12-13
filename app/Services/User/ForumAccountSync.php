@@ -7,7 +7,6 @@ use App\Services\External\Discourse;
 use App\Services\External\DiscourseRequestFailed;
 use App\Services\External\DiscourseUser;
 use App\Settings\LibrarySettings;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
@@ -23,32 +22,6 @@ class ForumAccountSync
         protected Discourse $discourse,
         protected LibrarySettings $settings,
     ) {
-    }
-
-    /**
-     * Links users to the forum accounts imported from their MyBB accounts. Users already linked are left alone.
-     *
-     * @param iterable<int, array{0: string, 1: string, 2: string, 3?: ?string}> $rows
-     *     MyBB uid, Discourse user id, Discourse username and, if the user was ever seen, the ISO 8601 last seen time
-     * @return int the number of users linked
-     */
-    public function importLinks(iterable $rows): int
-    {
-        $linked = 0;
-        foreach ($rows as $row) {
-            [$mybbUserId, $forumUserId, $forumUsername] = $row;
-            $lastSeenAt = $row[3] ?? '';
-
-            $linked += User::where('mybb_user_id', $mybbUserId)
-                ->whereNull('forum_user_id')
-                ->update([
-                    'forum_user_id' => (int) $forumUserId,
-                    'forum_username' => $forumUsername,
-                    'forum_last_seen_at' => $lastSeenAt === '' ? null : CarbonImmutable::parse($lastSeenAt),
-                ]);
-        }
-
-        return $linked;
     }
 
     /**
