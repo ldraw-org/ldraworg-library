@@ -4,7 +4,9 @@ namespace App\View\Components\Event\List;
 
 use App\Enums\EventType;
 use App\Enums\LibraryIcon;
+use App\Models\Part\Part;
 use App\Models\Part\PartEvent;
+use App\Services\External\Discourse;
 use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
@@ -14,6 +16,7 @@ use Illuminate\View\Component;
 class Item extends Component
 {
     public readonly string $authorString;
+    public readonly ?string $forumMessageUrl;
     public readonly ?LibraryIcon $authorIcon;
     public readonly ?string $authorIconTitle;
     public readonly ?HtmlString $comment;
@@ -23,11 +26,18 @@ class Item extends Component
     public readonly string $eventDateTime;
 
 
+    /**
+     * @param Part $part the part the event belongs to, passed in so each event does not load it again
+     */
     public function __construct(
-        public PartEvent $event
+        public PartEvent $event,
+        Part $part,
     ) {
         $user = Auth::user();
         $this->authorString = $event->user->author_string;
+        $this->forumMessageUrl = is_null($event->user->forum_username)
+            ? null
+            : app(Discourse::class)->newMessageUrl($event->user->forum_username, "Regarding Parts Tracker file {$part->filename}");
         [$this->authorIcon, $this->authorIconTitle] = $this->getAuthorIconAndTitle();
         $this->comment = $event->event_type === EventType::Rename ?
             new HtmlString("\"{$this->event->moved_from_filename}\" to \"{$this->event->moved_to_filename}\"") :

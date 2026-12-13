@@ -22,7 +22,7 @@ class MybbUser extends Model
 
     public function library_user(): HasOne
     {
-        return $this->setConnection('mysql')->hasOne(User::class, 'forum_user_id', 'uid');
+        return $this->setConnection('mysql')->hasOne(User::class, 'mybb_user_id', 'uid');
     }
 
     public static function findFromCookie(?Request $request = null): ?self

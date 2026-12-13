@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 #[ObservedBy([UserObserver::class])]
-#[Fillable(['name', 'email', 'realname', 'password', 'license', 'forum_user_id', 'is_legacy', 'is_ptadmin', 'is_synthetic','mail_daily_digest', 'timezone', 'relative_time', 'records_per_page'])]
+#[Fillable(['name', 'email', 'realname', 'password', 'license', 'forum_user_id', 'forum_username', 'forum_last_seen_at', 'is_legacy', 'is_ptadmin', 'is_synthetic','mail_daily_digest', 'timezone', 'relative_time', 'records_per_page'])]
 class User extends Authenticatable
 {
     use HasFactory;
@@ -38,6 +38,7 @@ class User extends Authenticatable
     * @return array{
     *     'license': 'App\\Enums\\License',
     *     'email_verified_at': 'datetime',
+    *     'forum_last_seen_at': 'datetime',
     *     'profile_settings': 'array',
     *     'is_legacy': 'boolean',
     *     'is_synthetic': 'boolean',
@@ -51,6 +52,7 @@ class User extends Authenticatable
         return [
             'license' => License::class,
             'email_verified_at' => 'datetime',
+            'forum_last_seen_at' => 'datetime',
             'profile_settings' => 'array',
             'is_legacy' => 'boolean',
             'is_synthetic' => 'boolean',
