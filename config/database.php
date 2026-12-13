@@ -64,26 +64,6 @@ return [
             ]) : [],
         ],
 
-        'mybb' => [
-            'driver' => 'mysql',
-            'url' => env('MYBB_DATABASE_URL'),
-            'host' => env('MYBB_DB_HOST', '127.0.0.1'),
-            'port' => env('MYBB_DB_PORT', '3306'),
-            'database' => env('MYBB_DB_DATABASE', 'forge'),
-            'username' => env('MYBB_DB_USERNAME', 'forge'),
-            'password' => env('MYBB_DB_PASSWORD', ''),
-            'unix_socket' => env('MYBB_DB_SOCKET', ''),
-            'charset' => 'utf8mb4',
-            'collation' => 'utf8mb4_0900_ai_ci',
-            'prefix' => '',
-            'prefix_indexes' => true,
-            'strict' => true,
-            'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
-                Pdo\Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
-            ]) : [],
-        ],
-
         'pgsql' => [
             'driver' => 'pgsql',
             'url' => env('DATABASE_URL'),
