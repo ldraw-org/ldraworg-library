@@ -3,6 +3,7 @@
 namespace App\Services\Omr\OmrModel;
 
 use App\Enums\License;
+use App\Jobs\UpdateOmrCsv;
 use App\Models\Omr\OmrModel;
 
 class Updater
@@ -35,6 +36,8 @@ class Updater
         } else {
             $this->file->store($model, $this->file->compliant($model, $contents, $filename ?? $model->filename(), $data));
         }
+
+        UpdateOmrCsv::dispatch();
 
         return $model;
     }

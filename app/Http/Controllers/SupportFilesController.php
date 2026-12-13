@@ -7,6 +7,7 @@ use App\Models\Part\Part;
 use App\Models\Omr\OmrModel;
 use App\Services\Support\MakeCategoriesTxt;
 use App\Services\Support\MakeLibraryCsv;
+use App\Services\Support\MakeOmrCsv;
 use App\Services\Support\MakePtReleases;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +19,7 @@ class SupportFilesController extends Controller
         protected MakeLibraryCsv $libraryCsv,
         protected MakePtReleases $ptReleases,
         protected MakeCategoriesTxt $categoriesTxt,
+        protected MakeOmrCsv $omrCsv,
     ) {
     }
 
@@ -45,6 +47,14 @@ class SupportFilesController extends Controller
             $this->libraryCsv->handle();
         }
         return response(Storage::get('library/library.csv'))->header('Content-Type', 'text/csv; charset=utf-8');
+    }
+
+    public function omrCsv(): Response
+    {
+        if (!Storage::exists('library/omr.csv')) {
+            $this->omrCsv->handle();
+        }
+        return response(Storage::get('library/omr.csv'))->header('Content-Type', 'text/csv; charset=utf-8');
     }
 
     public function ptreleases(string $output): Response

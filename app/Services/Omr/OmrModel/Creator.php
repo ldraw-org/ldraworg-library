@@ -3,6 +3,7 @@
 namespace App\Services\Omr\OmrModel;
 
 use App\Enums\License;
+use App\Jobs\UpdateOmrCsv;
 use App\Models\Omr\OmrModel;
 use App\Models\Omr\Set;
 
@@ -32,6 +33,8 @@ class Creator
             ...$this->details->attributes($author, $data),
         ]);
         $this->file->store($model, $this->file->compliant($model, $contents, $filename, $data));
+
+        UpdateOmrCsv::dispatch();
 
         return $model;
     }

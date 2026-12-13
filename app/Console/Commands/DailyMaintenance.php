@@ -51,6 +51,9 @@ class DailyMaintenance extends Command
             $this->info('Regenerate library.csv');
             $this->call('lib:refresh-csv');
 
+            $this->info('Regenerate omr.csv');
+            $this->call('lib:refresh-omr-csv');
+
             $this->info('Deleting orphaned media');
             $this->call('lib:delete-orphan-media');
 

@@ -48,6 +48,7 @@ describe('non bound routes', function () {
         'documentation.index',
         'categories-txt',
         'library-csv',
+        'omr-csv',
         'part.latest',
         'part.weekly-api',
         'users.index'
