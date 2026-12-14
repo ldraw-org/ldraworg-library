@@ -17,7 +17,6 @@ use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
-use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -72,13 +71,6 @@ class LibrarySettingsPage extends Component implements HasActions, HasSchemas
                                     ->defaultItems(0)
                                     ->addActionLabel('Add forum group'),
                             ]),
-                        Tab::make('LDView Settings')
-                            ->schema([
-                                KeyValue::make('ldview_options')
-                                    ->label('LDView Options')
-                                    ->keyLabel('Setting'),
-                            ]),
-
                     ])
             ])
             ->statePath('data');
@@ -89,7 +81,6 @@ class LibrarySettingsPage extends Component implements HasActions, HasSchemas
         $this->authorize(Permission::SiteSettingsEdit);
         $form_data = [
             'tracker_locked' => $settings->tracker_locked,
-            'ldview_options' => $settings->ldview_options,
             'default_part_license' => $settings->default_part_license,
             'quick_search_limit' => $settings->quick_search_limit,
             'forum_role_groups' => $settings->forum_role_groups,
@@ -101,7 +92,6 @@ class LibrarySettingsPage extends Component implements HasActions, HasSchemas
     {
         $form_data = $this->form->getState();
         $settings->tracker_locked = $form_data['tracker_locked'];
-        $settings->ldview_options = $form_data['ldview_options'];
         $settings->quick_search_limit = $form_data['quick_search_limit'];
         $settings->default_part_license = $form_data['default_part_license'];
         $settings->forum_role_groups = array_values($form_data['forum_role_groups'] ?? []);
