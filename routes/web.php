@@ -19,6 +19,7 @@ use App\Livewire\Dashboard\Admin\Index as AdminIndex;
 use App\Livewire\Dashboard\Admin\Pages\DocumentCategoryManagePage;
 use App\Livewire\Dashboard\Admin\Pages\DocumentEditPage;
 use App\Livewire\Dashboard\Admin\Pages\DocumentManagePage;
+use App\Livewire\Dashboard\Admin\Pages\AltEdgeOverrideManagePage;
 use App\Livewire\Dashboard\Admin\Pages\LdconfigEdit;
 use App\Livewire\Dashboard\Admin\Pages\LibrarySettingsPage;
 use App\Livewire\Dashboard\Admin\Pages\PartKeywordManagePage;
@@ -159,6 +160,7 @@ Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () 
     Route::get('/part-releases', PartReleaseManagePage::class)->name('part-releases.index');
     Route::get('/settings', LibrarySettingsPage::class)->name('settings.index');
     Route::get('/ldconfig', LdconfigEdit::class)->name('ldconfig.index');
+    Route::get('/ldcfgalt-edge-exceptions', AltEdgeOverrideManagePage::class)->name('alt-edge-overrides.index');
 });
 
 

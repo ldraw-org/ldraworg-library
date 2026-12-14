@@ -9,6 +9,7 @@ enum AdminNavItem implements Navigable
 {
     case SiteSettings;
     case LdConfigEdit;
+    case AltEdgeOverrideManage;
     case KeywordManage;
     case UnknownPartNumberManage;
     case PartReleaseManage;
@@ -23,6 +24,7 @@ enum AdminNavItem implements Navigable
         return match($this) {
             self::SiteSettings => 'General Site Settings',
             self::LdConfigEdit => 'Edit LDConfig',
+            self::AltEdgeOverrideManage => 'LDCfgalt Edge Exceptions',
             self::KeywordManage => 'View/Edit Part Keywords',
             self::UnknownPartNumberManage => 'View/Remove uXXXX Number Reservations',
             self::PartReleaseManage => 'View/Edit Part Releases',
@@ -39,6 +41,7 @@ enum AdminNavItem implements Navigable
         return match($this) {
             self::SiteSettings => route('admin.settings.index'),
             self::LdConfigEdit => route('admin.ldconfig.index'),
+            self::AltEdgeOverrideManage => route('admin.alt-edge-overrides.index'),
             self::KeywordManage => route('admin.part-keywords.index'),
             self::UnknownPartNumberManage => route('admin.unknown-part-numbers.index'),
             self::PartReleaseManage => route('admin.part-releases.index'),
@@ -55,6 +58,7 @@ enum AdminNavItem implements Navigable
         return match($this) {
             self::SiteSettings => Auth::user()?->can(\App\Enums\Permission::SiteSettingsEdit) ?? false,
             self::LdConfigEdit => Auth::user()?->can(\App\Enums\Permission::LdconfigEdit) ?? false,
+            self::AltEdgeOverrideManage => Auth::user()?->can('manage', \App\Models\AltEdgeOverride::class) ?? false,
             self::KeywordManage => Auth::user()?->can('manage', \App\Models\Part\PartKeyword::class) ?? false,
             self::UnknownPartNumberManage => Auth::user()?->can('manage', \App\Models\Part\UnknownPartNumber::class) ?? false,
             self::PartReleaseManage => Auth::user()?->can('manage', \App\Models\Part\PartRelease::class) ?? false,

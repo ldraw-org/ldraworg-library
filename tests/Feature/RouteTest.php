@@ -89,6 +89,7 @@ describe('non bound routes', function () {
         ['admin.unknown-part-numbers.index', [Permission::UnknownPartNumberManage]],
         ['admin.settings.index', [Permission::SiteSettingsEdit]],
         ['admin.ldconfig.index', [Permission::LdconfigEdit]],
+        ['admin.alt-edge-overrides.index', [Permission::LdconfigEdit]],
         ['omr.add', [Permission::OmrModelApprove]],
     ]);
 });

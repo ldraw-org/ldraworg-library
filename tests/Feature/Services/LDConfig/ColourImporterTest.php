@@ -5,9 +5,11 @@ use App\Models\LdrawColour;
 use App\Services\LDConfig\ColourImporter;
 use App\Services\LDConfig\ColourLookup;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 uses(RefreshDatabase::class);
 
@@ -110,4 +112,27 @@ it('queues images for the imported colours', function () {
     app(ColourImporter::class)->import();
 
     Queue::assertPushed(GenerateColourImages::class);
+});
+
+it('deletes colours that are no longer in LDConfig, with their images', function () {
+    Storage::fake('public');
+    $removed = LdrawColour::factory()->create(['code' => 5, 'name' => 'Dark_Pink']);
+    $removed->addMedia(UploadedFile::fake()->image('5.png'))->toMediaCollection('image');
+    Storage::put('library/official/LDConfig.ldr', '0 !COLOUR Red CODE 4 VALUE #B40000 EDGE #333333');
+    fakeRebrickableCsv([]);
+
+    app(ColourImporter::class)->import();
+
+    expect(LdrawColour::pluck('code')->all())->toBe([4])
+        ->and(Media::count())->toBe(0);
+});
+
+it('keeps the stored colours when LDConfig has none', function () {
+    LdrawColour::factory()->create(['code' => 4, 'name' => 'Red']);
+    Storage::put('library/official/LDConfig.ldr', '0 LDraw.org Configuration File');
+    fakeRebrickableCsv([]);
+
+    app(ColourImporter::class)->import();
+
+    expect(LdrawColour::pluck('code')->all())->toBe([4]);
 });

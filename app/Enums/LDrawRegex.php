@@ -23,7 +23,7 @@ enum LDrawRegex: string
     case Author = '~^\h*(?<linetype>0)\h+Author:\h*(?:(?P<realname>[^\[]*?)\h*)?(?:\[(?P<username>[A-Za-z0-9_.-]+)\])?\h*$~u';
 
     case Ldraworg = '~^\h*(?<linetype>0)\h+!LDRAW_ORG\h+(?:(?P<unofficial>Unofficial)_?)?(?P<type>###PartTypes###)(?:\h+(?P<type_qualifier>###PartTypeQualifiers###))?(?:\h+(?P<release_type>ORIGINAL|UPDATE))?(?:\h+(?P<release>\d{4}-\d{2}))?\h*$~u';
-    case LdconfigLdraworg = '~^\h*(?<linetype>0)\h+!LDRAW_ORG\h+Configuration\h+UPDATE\h+[0-9]{4}-[0-9]{2}-[0-9]{2}\h*~u';
+    case LdconfigLdraworg = '~^\h*(?<linetype>0)\h+!LDRAW_ORG\h+Configuration\h+UPDATE\h+(?P<update>[0-9]{4}-[0-9]{2}-[0-9]{2})\h*~u';
 
     case Category = '~^\h*(?<linetype>0)\h+!CATEGORY\h+(?P<category>.*?)\h*$~u';
     case License = '~^\h*(?<linetype>0)\h+!LICENSE\h+(?P<license>.*?)\h*$~u';

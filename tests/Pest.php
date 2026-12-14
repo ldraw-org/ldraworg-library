@@ -224,3 +224,26 @@ function texmapPixels(string $png): array
 
     return $pixels;
 }
+
+/**
+ * A small LDConfig that passes every check, with optional extra lines appended.
+ *
+ * @param list<string> $extra
+ */
+function ldconfigText(string $name = 'LDConfig.ldr', string $update = '2026-05-29', array $extra = []): string
+{
+    return implode("\n", [
+        '0 LDraw.org Configuration File',
+        "0 Name: {$name}",
+        '0 Author: LDraw.org',
+        "0 !LDRAW_ORG Configuration UPDATE {$update}",
+        '',
+        '0 // Colour definitions',
+        '0 !COLOUR Black CODE 0 VALUE #1B2A34 EDGE #808080',
+        '0 !COLOUR Blue CODE 1 VALUE #1E5AA8 EDGE #333333',
+        '0 !COLOUR Main_Colour CODE 16 VALUE #FFFF80 EDGE 24',
+        '0 !COLOUR Edge_Colour CODE 24 VALUE #7F7F7F EDGE 16',
+        '0 !AVATAR CATEGORY "Brick" DESCRIPTION "Brick" PART 1 0 0 0 1 0 0 0 1 "3001.dat"',
+        ...$extra,
+    ]);
+}

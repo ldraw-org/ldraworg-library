@@ -14,6 +14,9 @@ class AvatarImporter
     ) {
     }
 
+    /**
+     * Avatar categories no longer in LDConfig are deleted, unless LDConfig has no avatars at all.
+     */
     public function import(): void
     {
         $avatars = $this->ldconfig->entries()
@@ -29,7 +32,10 @@ class AvatarImporter
                 ];
             })
             ->all();
-        Avatar::upsert($avatars, uniqueBy: 'category', update: ['part', 'matrix', 'description']);
+        if ($avatars !== []) {
+            Avatar::upsert($avatars, uniqueBy: 'category', update: ['part', 'matrix', 'description']);
+            Avatar::whereNotIn('category', array_column($avatars, 'category'))->delete();
+        }
         $this->cache->reset(CacheKey::AvatarParts);
         $this->cache->warm(CacheKey::AvatarParts);
     }

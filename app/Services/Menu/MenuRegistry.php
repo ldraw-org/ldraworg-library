@@ -48,6 +48,7 @@ class MenuRegistry
             ['label' => 'Library General', 'children' => [
                 AdminNavItem::SiteSettings,
                 AdminNavItem::LdConfigEdit,
+                AdminNavItem::AltEdgeOverrideManage,
                 AdminNavItem::KeywordManage,
                 AdminNavItem::UnknownPartNumberManage,
                 AdminNavItem::PartReleaseManage,
