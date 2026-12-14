@@ -30,7 +30,6 @@ use App\Livewire\Dashboard\Admin\Pages\ReviewSummaryManagePage;
 use App\Livewire\Dashboard\Admin\Pages\RoleManagePage;
 use App\Livewire\Dashboard\Admin\Pages\UserManagePage;
 use App\Livewire\Dashboard\User\Index as UserIndex;
-use App\Livewire\JoinLdraw;
 use App\Livewire\LDrawModelViewer;
 use App\Livewire\Omr\OmrModel\Add;
 use App\Livewire\Omr\OmrModel\MakeCompliant;
@@ -42,7 +41,6 @@ use App\Livewire\Part\Weekly;
 use App\Livewire\PartEvent\Index as PartEventIndex;
 use App\Livewire\PbgGenerator;
 use App\Livewire\Tracker\PartFileCheck;
-use App\Livewire\Poll\Show as PollShow;
 use App\Livewire\Release\Create;
 use App\Livewire\Search\Suffix;
 use App\Livewire\TorsoShortcutHelper;
@@ -84,14 +82,6 @@ Route::get('/model-viewer', LDrawModelViewer::class)->name('model-viewer');
 Route::get('/pbg', PbgGenerator::class)->name('pbg');
 
 Route::view('/icons', 'icon-demo')->name('icon-demo');
-
-// Temporarily disabled until a new join mechanism is developed
-// Route::get('/joinldraw', JoinLdraw::class)->name('joinldraw');
-
-Route::middleware(['ldrawmember'])->group(function () {
-    Route::view('/polls', 'poll.index')->can('voteAny', App\Models\Poll\Poll::class)->name('poll.index');
-    Route::get('/polls/{poll}', PollShow::class)->can('vote', 'poll')->name('poll.show');
-});
 
 // Updates
 Route::get('/updates', [PartUpdateController::class, 'index'])->name('part-update.index');

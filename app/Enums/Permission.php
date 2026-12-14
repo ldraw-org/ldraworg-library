@@ -45,11 +45,6 @@ enum Permission: string
 
     case EditFiles = 'edit.files';
 
-    case LdrawMemberAccess = 'ldraw.member.access';
-
-    case PollManage = 'polls.manage';
-    case PollVote = 'polls.vote';
-
     case PartKeywordsManage = 'keywords.manage';
 
     case UnknownPartNumberManage = 'unknown-part-number.manage';
