@@ -85,7 +85,7 @@ class SearchNormalizer
         $input = self::joinDimensions(trim(Str::limit($input, 100, '', preserveWords: true)));
 
         $pattern = '/
-            (\([^(]+\)|[+-]?"[^"]+"|\S+)   # match groups, quoted phrases OR non-space sequences
+            ([+-]?\([^()]+\)|[+-]?"[^"]+"|\S+)   # match groups, quoted phrases OR non-space sequences
         /x';
 
         preg_match_all($pattern, $input, $matches);
@@ -133,8 +133,11 @@ class SearchNormalizer
      */
     protected static function normalizeToken(string $token): array
     {
-        if (str_starts_with($token, '(')) {
-            return ['kind' => 'group', 'text' => mb_strtolower(self::normalizeText($token))];
+        // Only the words of a group are kept, so a stray parenthesis, quote or operator cannot break the boolean syntax
+        if (strlen($token) > 1 && str_starts_with($token, '(') && str_ends_with($token, ')')) {
+            $words = preg_split('/[^\p{L}\p{N}_]+/u', mb_strtolower(self::normalizeText($token)), -1, PREG_SPLIT_NO_EMPTY);
+
+            return ['kind' => 'group', 'text' => '(' . implode(' ', $words) . ')'];
         }
 
         $isPhrase = strlen($token) > 1 && str_starts_with($token, '"') && str_ends_with($token, '"');
