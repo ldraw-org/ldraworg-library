@@ -1,14 +1,20 @@
 <?php
 
+use App\Http\Controllers\Api\DocumentIndexController;
+use App\Http\Controllers\Api\DocumentShowController;
+use Illuminate\Support\Facades\Route;
+
 /*
 |--------------------------------------------------------------------------
 | API Routes
 |--------------------------------------------------------------------------
 |
-| Here is where you can register API routes for your application. These
-| routes are loaded by the RouteServiceProvider within a group which
-| is assigned the "api" middleware group. Enjoy building your API!
+| Stateless, rate-limited JSON endpoints under /api, read by other LDraw.org
+| sites such as the CMS.
 |
 */
 
-// None yet
+Route::prefix('documents')->name('api.documents.')->group(function () {
+    Route::get('/', DocumentIndexController::class)->name('index');
+    Route::get('/{document_category}/{document}', DocumentShowController::class)->name('show')->scopeBindings();
+});

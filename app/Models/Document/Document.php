@@ -6,7 +6,9 @@ namespace App\Models\Document;
 use App\Models\Traits\HasOrder;
 use App\Observers\DocumentObserver;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -58,6 +60,15 @@ class Document extends Model implements HasMedia
     public function getRouteKeyName()
     {
         return 'slug';
+    }
+
+    /**
+     * Documents anyone may read without signing in: published and not restricted.
+     */
+    #[Scope]
+    protected function publiclyVisible(Builder $query): void
+    {
+        $query->where('published', true)->where('restricted', false);
     }
 
     public function category(): BelongsTo

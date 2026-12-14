@@ -57,8 +57,9 @@ class MarkdownService
 
     /**
      * @param array<string, string> $images Image URLs keyed by the file names the content may use in place of a URL
+     * @param bool $absoluteUrls Whether root-relative link and image URLs become absolute, for HTML shown on another site
      */
-    public function parse(string $content, bool $withToc = false, array $images = []): MarkdownDocument
+    public function parse(string $content, bool $withToc = false, array $images = [], bool $absoluteUrls = false): MarkdownDocument
     {
         $environment = (new GithubFlavoredMarkdownConverter($this->getOptions()))->getEnvironment();
         foreach ($this->getExtensions($withToc) as $extension) {
@@ -68,6 +69,9 @@ class MarkdownService
         $document = (new MarkdownParser($environment))->parse($content);
         $this->prefixHeadingAnchorLinks($document);
         $missingImages = $this->resolveImageFileNames($document, $images);
+        if ($absoluteUrls) {
+            $this->makeRootRelativeUrlsAbsolute($document);
+        }
         $toc = $this->detachToc($document);
 
         $renderer = new HtmlRenderer($environment);
@@ -127,6 +131,21 @@ class MarkdownService
         }
 
         return array_values(array_unique($missing));
+    }
+
+    /**
+     * Points root-relative links and images, such as /library/official/CAreadme.txt, at this site.
+     */
+    protected function makeRootRelativeUrlsAbsolute(Document $document): void
+    {
+        foreach ($document->iterator() as $node) {
+            if (($node instanceof Link || $node instanceof Image)
+                && str_starts_with($node->getUrl(), '/')
+                && !str_starts_with($node->getUrl(), '//')
+            ) {
+                $node->setUrl(url($node->getUrl()));
+            }
+        }
     }
 
     /**
