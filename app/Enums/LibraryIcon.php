@@ -73,5 +73,6 @@ enum LibraryIcon: string
     case VoteOverturn = 'mdi-sync';
     case CubeOutline = 'mdi-cube-outline';
     case MicrosoftWindows = 'mdi-microsoft-windows';
+    case Preview = 'mdi-eye-outline';
 
 }

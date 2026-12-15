@@ -1,5 +1,5 @@
 <x-slot:title>{{ is_null($document) ? 'New Document' : 'Edit Document: ' . $document->title }}</x-slot>
-<div class="space-y-4">
+<div class="space-y-4" x-data="{ tab: 'edit' }">
     <div class="flex flex-wrap items-center justify-between gap-2">
         <x-page-title>{{ is_null($document) ? 'New Document' : 'Edit Document: ' . $document->title }}</x-page-title>
         <div class="flex gap-2">
@@ -13,8 +13,16 @@
             @endif
         </div>
     </div>
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        <div class="space-y-6">
+    <x-filament::tabs>
+        <x-filament::tabs.item alpine-active="tab === 'edit'" x-on:click="tab = 'edit'" :icon="\App\Enums\LibraryIcon::FileDocumentOutline->value">
+            Edit
+        </x-filament::tabs.item>
+        <x-filament::tabs.item alpine-active="tab === 'preview'" x-on:click="tab = 'preview'" :icon="\App\Enums\LibraryIcon::Preview->value">
+            Preview
+        </x-filament::tabs.item>
+    </x-filament::tabs>
+    <div>
+        <div x-show="tab === 'edit'" class="space-y-6">
             <form wire:submit="save" class="space-y-4">
                 {{ $this->form }}
 
@@ -37,7 +45,7 @@
                                         <div class="text-sm text-gray-600 break-words">{{ $revision->note }}</div>
                                     @endif
                                 </div>
-                                <x-filament::button size="xs" color="gray" wire:click="viewRevision({{ $revision->id }})">
+                                <x-filament::button size="xs" color="gray" wire:click="viewRevision({{ $revision->id }})" x-on:click="tab = 'preview'">
                                     View
                                 </x-filament::button>
                             </li>
@@ -46,17 +54,15 @@
                 </div>
             @endif
         </div>
-        <div class="lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] overflow-y-auto rounded-lg border border-gray-200 bg-white p-4 space-y-6">
-            @if (is_null($viewingRevision))
-                <div class="text-sm font-bold uppercase text-gray-500">Preview</div>
-            @else
+        <div x-show="tab === 'preview'" x-cloak class="rounded-lg border border-gray-200 bg-white p-4 space-y-6">
+            @if (!is_null($viewingRevision))
                 <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-2">
                     <div class="text-sm">
                         Viewing the revision from <strong>{{ $viewingRevision->created_at?->format('Y-m-d H:i') }}</strong>
                         by {{ $viewingRevision->user?->name ?? 'Unknown' }}
                     </div>
                     <div class="flex gap-2">
-                        <x-filament::button size="xs" wire:click="restoreRevision">Restore</x-filament::button>
+                        <x-filament::button size="xs" wire:click="restoreRevision" x-on:click="tab = 'edit'">Restore</x-filament::button>
                         <x-filament::button size="xs" color="gray" wire:click="closeRevision">Back to current</x-filament::button>
                     </div>
                 </div>
