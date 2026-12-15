@@ -31,6 +31,7 @@ class DocumentFactory extends Factory
             'published' => false,
             'restricted' => false,
             'draft' => false,
+            'show_toc' => true,
         ];
         $data['slug'] = Str::slug($data['title']);
         return $data;

@@ -43,6 +43,7 @@ class Document extends Model implements HasMedia
     *     'restricted': 'boolean',
     *     'published': 'boolean',
     *     'draft': 'boolean',
+    *     'show_toc': 'boolean',
     *     'type': 'App\\Enums\\DocumentType',
     * }
     */
@@ -52,6 +53,7 @@ class Document extends Model implements HasMedia
             'restricted' => 'boolean',
             'published' => 'boolean',
             'draft' => 'boolean',
+            'show_toc' => 'boolean',
             'type' => \App\Enums\DocumentType::class,
         ];
 

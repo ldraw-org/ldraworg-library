@@ -26,7 +26,7 @@ class DocumentShowController extends Controller
             return redirect($document->content);
         }
 
-        $html = $this->markdownService->parse($document->content, true, $document->imageUrls());
+        $html = $this->markdownService->parse($document->content, $document->show_toc, $document->imageUrls());
         return view('documents.document', ['document' => $document, 'doc_content' => $html->content, 'toc' => $html->toc]);
     }
 }

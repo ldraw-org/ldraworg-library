@@ -57,3 +57,14 @@ it('shows an unmaintained document without the maintainer box', function () {
         ->assertDontSee('ratified')
         ->assertDontSee('2024-01-01 First release');
 });
+
+it('shows the table of contents only when the document has it turned on', function (bool $showToc) {
+    $document = Document::factory()->create(['published' => true, 'show_toc' => $showToc, 'content' => "## Intro\n\nText"]);
+
+    $response = $this->get(route('documentation.show', [$document->category, $document]));
+
+    $response->assertOk()->assertSee('Intro');
+    $showToc
+        ? $response->assertSee('<ul class="my-0 text-sm space-y-3">', false)
+        : $response->assertDontSee('<ul class="my-0 text-sm space-y-3">', false);
+})->with(['on' => true, 'off' => false]);

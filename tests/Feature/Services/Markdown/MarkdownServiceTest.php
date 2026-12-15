@@ -15,13 +15,13 @@ it('renders the table of contents apart from the body', function () {
     $document = app(MarkdownService::class)->parse($markdown, true);
 
     expect((string) $document->toc)
-        ->toContain('<ul class="mx-6 my-0 text-sm space-y-4">')
+        ->toContain('<ul class="my-0 text-sm space-y-3">')
         ->toContain('<a class="underline decoration-dotted hover:decoration-solid" href="#content-intro">Intro</a>')
         ->toContain('href="#content-details">Details</a>');
     expect((string) $document->content)
         ->toContain('id="content-details"')
         ->toContain('<p>More text</p>')
-        ->not->toContain('mx-6 my-0');
+        ->not->toContain('my-0 text-sm space-y-3');
 });
 
 it('builds the table of contents when the document ends inside an open block', function (string $ending) {

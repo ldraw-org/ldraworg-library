@@ -51,7 +51,7 @@ class DocumentEditPage extends Component implements HasActions, HasSchemas
     {
         $this->authorize('manage', Document::class);
         $this->document = $document?->exists ? $document : null;
-        $this->form->fill($this->document?->attributesToArray() ?? []);
+        $this->form->fill($this->document?->attributesToArray());
     }
 
     public function form(Schema $schema): Schema
@@ -98,7 +98,11 @@ class DocumentEditPage extends Component implements HasActions, HasSchemas
                     Toggle::make('draft')
                         ->live()
                         ->hidden(fn (Get $get): bool => $this->isLink($get)),
-                ])->columns(fn (Get $get): int => $this->isLink($get) ? 2 : 3),
+                    Toggle::make('show_toc')
+                        ->label('Table of contents')
+                        ->default(true)
+                        ->hidden(fn (Get $get): bool => $this->isLink($get)),
+                ])->columns(fn (Get $get): int => $this->isLink($get) ? 2 : 4),
                 Select::make('document_maintainer_id')
                     ->label('Maintainer')
                     ->relationship(

@@ -391,7 +391,7 @@ class MarkdownService
             'table_of_contents' => [
                 'position' => 'top',
                 'normalize' => 'flat',
-                'html_class' => 'mx-6 my-0 text-sm space-y-4',
+                'html_class' => 'my-0 text-sm space-y-3',
             ],
         ];
     }

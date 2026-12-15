@@ -28,9 +28,9 @@ it('creates a document and redirects to its edit page', function () {
     $category = DocumentCategory::factory()->create();
 
     Livewire::test(DocumentEditPage::class)
+        ->assertSchemaStateSet(['type' => DocumentType::Markdown->value, 'show_toc' => true])
         ->fillForm([
             'title' => 'New Spec',
-            'type' => DocumentType::Markdown->value,
             'document_category_id' => $category->id,
             'document_maintainer_id' => DocumentMaintainer::factory()->create()->id,
             'content' => 'Body text',
@@ -42,7 +42,19 @@ it('creates a document and redirects to its edit page', function () {
     expect(Document::firstWhere('title', 'New Spec'))
         ->slug->toBe('new-spec')
         ->order->toBe(5)
-        ->document_category_id->toBe($category->id);
+        ->document_category_id->toBe($category->id)
+        ->show_toc->toBeTrue();
+});
+
+it('turns off the table of contents of a document', function () {
+    $document = Document::factory()->create(['show_toc' => true]);
+
+    Livewire::test(DocumentEditPage::class, ['document' => $document])
+        ->fillForm(['show_toc' => false])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($document->refresh()->show_toc)->toBeFalse();
 });
 
 it('updates an existing document without changing its slug', function () {
