@@ -20,12 +20,31 @@ beforeEach(function () {
     ]));
 });
 
-function createColourBrick(): void
+function createColourBrick(string $body = '4 16 -20 0 -20 20 0 -20 20 0 20 -20 0 20'): void
 {
     Part::factory()
         ->official()
-        ->withBody('4 16 -20 0 -20 20 0 -20 20 0 20 -20 0 20')
+        ->withBody($body)
         ->create(['type' => PartType::Part, 'filename' => 'parts/3003.dat']);
+}
+
+/**
+ * How many opaque pixels of the colour's stored image pass the test.
+ */
+function colourImagePixelCount(LdrawColour $colour, callable $test): int
+{
+    $image = imagecreatefrompng($colour->getFirstMediaPath('image'));
+    $count = 0;
+    for ($x = 0; $x < imagesx($image); $x++) {
+        for ($y = 0; $y < imagesy($image); $y++) {
+            ['red' => $r, 'green' => $g, 'blue' => $b, 'alpha' => $a] = imagecolorsforindex($image, imagecolorat($image, $x, $y));
+            if ($a < 64 && $test($r, $g, $b)) {
+                $count++;
+            }
+        }
+    }
+
+    return $count;
 }
 
 /**
@@ -78,6 +97,30 @@ it('renders a colour again only when its look changes', function () {
     $generator->generate();
     expect($colour->fresh()->getFirstMedia('image')->id)->not->toBe($firstImage)
         ->and($colour->fresh()->getMedia('image'))->toHaveCount(1);
+});
+
+it('renders the colours again with thicker edges when the edge thickness changes', function () {
+    createColourBrick(implode("\n", [
+        '4 16 -20 0 -20 20 0 -20 20 0 20 -20 0 20',
+        '2 24 -20 0 -20 20 0 -20',
+        '2 24 20 0 -20 20 0 20',
+        '2 24 20 0 20 -20 0 20',
+        '2 24 -20 0 20 -20 0 -20',
+    ]));
+    $colour = LdrawColour::factory()->create(['code' => 4, 'name' => 'Red', 'value' => '#B40000', 'edge' => '#333333']);
+    $generator = app(ColourImageGenerator::class);
+    $isEdge = fn (int $r, int $g, int $b) => $r < 90 && $g < 90 && $b < 90;
+
+    config(['ldraw.colour_image_edge_thickness' => 1]);
+    $generator->generate();
+    $thinImage = $colour->fresh()->getFirstMedia('image');
+    $thinEdges = colourImagePixelCount($colour->fresh(), $isEdge);
+
+    config(['ldraw.colour_image_edge_thickness' => 3]);
+    $generator->generate();
+
+    expect($colour->fresh()->getFirstMedia('image')->id)->not->toBe($thinImage->id)
+        ->and(colourImagePixelCount($colour->fresh(), $isEdge))->toBeGreaterThan($thinEdges);
 });
 
 it('renders nothing without the brick', function () {

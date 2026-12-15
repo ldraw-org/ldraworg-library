@@ -60,6 +60,7 @@ class ColourImageGenerator
                 "0 FILE colour.ldr\r\n1 {$code} 0 0 0 1 0 0 0 1 0 0 0 1 {$brick->meta_name}\r\n{$library}",
                 self::SIZE,
                 self::SIZE,
+                $this->edgeThickness(),
             );
 
             $tempDir = TemporaryDirectory::make()->deleteWhenDestroyed();
@@ -79,12 +80,21 @@ class ColourImageGenerator
     }
 
     /**
+     * LDView's EdgeThickness for the colour images, from the config.
+     */
+    protected function edgeThickness(): int
+    {
+        return (int) config('ldraw.colour_image_edge_thickness', 1);
+    }
+
+    /**
      * A fingerprint of every value that changes how the colour is drawn.
      */
     protected function appearance(LdrawColour $colour): string
     {
         return md5(json_encode([
             self::VERSION,
+            $this->edgeThickness(),
             (int) $colour->code === self::EDGE_COLOUR,
             $colour->value,
             $colour->edge,

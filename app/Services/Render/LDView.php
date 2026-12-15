@@ -38,8 +38,10 @@ class LDView
 
     /**
      * Render a self-contained MPD, fitted within the given size.
+     *
+     * @param int $edgeThickness LDView's EdgeThickness, from 0 to 5
      */
-    public function renderMpd(string $contents, int $width, int $height): GDImage
+    public function renderMpd(string $contents, int $width, int $height, int $edgeThickness = 1): GDImage
     {
         $tempDir = TemporaryDirectory::make()->deleteWhenDestroyed();
         $ldconfigPath = Storage::path('library/official/LDConfig.ldr');
@@ -82,6 +84,7 @@ class LDView
             'UseQualityStuds' => '1',
             'CheckPartTracker' => '0',
             'ShowHighlightLines' => '1',
+            'EdgeThickness' => (string) max(0, min(5, $edgeThickness)),
             'ConditionalHighlights' => '1',
             'IgnoreEGL' => '1',
         ];

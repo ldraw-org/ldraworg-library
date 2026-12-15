@@ -15,6 +15,9 @@ return [
     // LDView debug writting to logs
     'ldview_debug' => env('LDVIEW_DEBUG', false),
 
+    // LDView EdgeThickness (0-5, LDView's default is 1) for the colour images in the colour table
+    'colour_image_edge_thickness' => (int) env('COLOUR_IMAGE_EDGE_THICKNESS', 3),
+
     // Enable Part library debug logging
     'library_debug' => env('LIBRARY_DEBUG', false),
 
