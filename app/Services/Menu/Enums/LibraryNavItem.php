@@ -53,4 +53,13 @@ enum LibraryNavItem implements Navigable
     {
         return true;
     }
+
+    public function activeRoutes(): array
+    {
+        return match ($this) {
+            self::Updates => ['part-update.view'],
+            self::Documentation => ['documentation.show'],
+            default => [],
+        };
+    }
 }

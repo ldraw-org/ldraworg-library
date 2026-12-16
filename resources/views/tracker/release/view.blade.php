@@ -1,4 +1,4 @@
-<x-layout.tracker>
+<x-layout.base>
     <x-slot:title>{{$release->name}} New Parts Preview</x-slot>
     <div class="text-lg font-bold">{{$release->name}} New Parts Preview</div>
     <div class="flex flex-col space-y-2">
@@ -20,4 +20,4 @@
             </p>
         @endforelse
     </div>
-</x-layout.tracker>
+</x-layout.base>

@@ -69,7 +69,7 @@ Route::middleware(['throttle:file'])->group(function () {
 // Login
 Route::middleware(['throttle:login'])->group(function () {
     Route::get('/login', Login::class)->name('login');
-    Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth');
+    Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
     Route::get('/forgot-password', ForgotPassword::class)->name('password.request');
     Route::get('/reset-password/{token}', PasswordReset::class)->name('password.reset');
 });

@@ -2,33 +2,48 @@
 
 namespace App\Services\Menu;
 
-use App\Services\Menu\Enums\LibraryNavItem;
-use App\Services\Menu\Enums\TrackerNavItem;
-use App\Services\Menu\Enums\OtherNavItem;
 use App\Models\ReviewSummary;
 use App\Services\Menu\Enums\AdminNavItem;
+use App\Services\Menu\Enums\LibraryNavItem;
+use App\Services\Menu\Enums\OtherNavItem;
+use App\Services\Menu\Enums\TrackerNavItem;
 
 class MenuRegistry
 {
-    public static function omr(): array
+    /**
+     * The links to each area of the site, shown above every area's own menu.
+     *
+     * @return list<LibraryNavItem>
+     */
+    public static function sections(): array
     {
         return [
-            ['label' => 'Library', 'children' => self::library()],
-            OtherNavItem::SetList,
-            OtherNavItem::MakeCompliant,
-            OtherNavItem::AddModel,
+            LibraryNavItem::LdrawOrg,
+            LibraryNavItem::Library,
+            LibraryNavItem::PartTracker,
+            LibraryNavItem::Omr,
             LibraryNavItem::Documentation,
         ];
+    }
+
+    /**
+     * The section a page belongs to, from the menu type its layout passes.
+     */
+    public static function section(string $type): ?LibraryNavItem
+    {
+        return match ($type) {
+            'library' => LibraryNavItem::Library,
+            'tracker' => LibraryNavItem::PartTracker,
+            'omr' => LibraryNavItem::Omr,
+            'documentation' => LibraryNavItem::Documentation,
+            default => null,
+        };
     }
 
     public static function library(): array
     {
         return [
-            LibraryNavItem::LdrawOrg,
-            LibraryNavItem::Library,
             TrackerNavItem::PartList,
-            LibraryNavItem::PartTracker,
-            LibraryNavItem::Omr,
             LibraryNavItem::LatestUpdate,
             LibraryNavItem::Updates,
             ['label' => 'Tools', 'children' => [
@@ -36,15 +51,50 @@ class MenuRegistry
                 LibraryNavItem::ModelViewer,
                 LibraryNavItem::UserList,
             ]],
-            LibraryNavItem::Documentation,
         ];
+    }
+
+    public static function tracker(): array
+    {
+        return [
+            TrackerNavItem::Submit,
+            TrackerNavItem::PartList,
+            TrackerNavItem::PartActivity,
+            TrackerNavItem::WeeklyParts,
+            ['label' => 'Other', 'children' => [
+                ['label' => 'Downloads', 'children' => [
+                    OtherNavItem::UnofficialPartZip,
+                    OtherNavItem::DailySubmitsZip,
+                ]],
+                ['label' => 'Review Summaries', 'children' => self::getSummaries()],
+                TrackerNavItem::CategoryList,
+                TrackerNavItem::PartSummary,
+                TrackerNavItem::StickerSheets,
+                TrackerNavItem::TorsoHelper,
+                TrackerNavItem::PartFileCheck,
+                TrackerNavItem::NextUpdate,
+                TrackerNavItem::TrackerHistory,
+            ]],
+        ];
+    }
+
+    public static function omr(): array
+    {
+        return [
+            OtherNavItem::SetList,
+            OtherNavItem::MakeCompliant,
+            OtherNavItem::AddModel,
+        ];
+    }
+
+    public static function documentation(): array
+    {
+        return [];
     }
 
     public static function admin(): array
     {
         return [
-            ['label' => 'Library', 'children' => self::library()],
-            ['label' => 'Parts Tracker', 'children' => self::tracker()],
             ['label' => 'Library General', 'children' => [
                 AdminNavItem::SiteSettings,
                 AdminNavItem::LdConfigEdit,
@@ -65,37 +115,11 @@ class MenuRegistry
         ];
     }
 
-    public static function tracker(): array
-    {
-        return [
-            ['label' => 'Library', 'children' => self::library()],
-            TrackerNavItem::Submit,
-            TrackerNavItem::PartList,
-            TrackerNavItem::PartActivity,
-            TrackerNavItem::WeeklyParts,
-            LibraryNavItem::Documentation,
-            ['label' => 'Other', 'children' => [
-                ['label' => 'Downloads', 'children' => [
-                    OtherNavItem::UnofficialPartZip,
-                    OtherNavItem::DailySubmitsZip
-                ]],
-                ['label' => 'Review Summaries', 'children' => self::getSummaries()],
-                TrackerNavItem::CategoryList,
-                TrackerNavItem::PartSummary,
-                TrackerNavItem::StickerSheets,
-                TrackerNavItem::TorsoHelper,
-                TrackerNavItem::PartFileCheck,
-                TrackerNavItem::NextUpdate,
-                TrackerNavItem::TrackerHistory
-            ]],
-        ];
-    }
-
     protected static function getSummaries(): array
     {
         return ReviewSummary::ordered()->get()->map(fn ($s) => [
             'label' => $s->header,
-            'link' => route('tracker.summary.view', $s)
+            'link' => route('tracker.summary.view', $s),
         ])->toArray();
     }
 }

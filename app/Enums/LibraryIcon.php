@@ -15,6 +15,7 @@ enum LibraryIcon: string
     case AdminFastTrack = 'mdi-truck-fast';
     case Certify = 'mdi-check';
     case Error = 'mdi-close-octagon';
+    case Menu = 'mdi-menu';
     case MenuDown = 'mdi-menu-down';
     case MenuRight = 'mdi-menu-right';
     case Official = 'mdi-seal-variant';

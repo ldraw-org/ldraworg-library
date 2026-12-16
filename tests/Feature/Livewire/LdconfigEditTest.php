@@ -31,6 +31,14 @@ it('refuses a user without the LDConfig permission', function () {
     Livewire::test(LdconfigEdit::class)->assertForbidden();
 });
 
+it('renders in the admin layout with the admin menu', function () {
+    Storage::put('library/official/LDConfig.ldr', ldconfigText());
+
+    $response = $this->get(route('admin.ldconfig.index'));
+
+    $response->assertOk()->assertSee('Library General');
+});
+
 it('stays on the editor and lists whole-file errors', function () {
     Storage::put('library/official/LDConfig.ldr', ldconfigText());
 

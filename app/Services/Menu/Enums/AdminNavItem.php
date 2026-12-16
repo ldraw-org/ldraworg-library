@@ -69,4 +69,11 @@ enum AdminNavItem implements Navigable
         };
     }
 
+    public function activeRoutes(): array
+    {
+        return match ($this) {
+            self::DocumentationManage => ['admin.documents.*'],
+            default => [],
+        };
+    }
 }

@@ -121,7 +121,7 @@ class LdconfigEdit extends Component implements HasSchemas
         Notification::make()->title('LDConfig.ldr saved')->success()->send();
     }
 
-    #[Layout('components.layout.tracker')]
+    #[Layout('components.layout.admin')]
     public function render()
     {
         return view('livewire.dashboard.admin.pages.ldconfig-edit');

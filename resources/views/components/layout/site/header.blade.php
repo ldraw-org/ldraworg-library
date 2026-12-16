@@ -1,6 +1,6 @@
 @props(['logo', 'menu'])
-<header class="w-full py-4 px-2">
-    <div class="flex flex-wrap items-center w-full">
+<header class="w-full py-4 px-2 space-y-4">
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
 
         {{-- Logo --}}
         <div class="flex-none order-1">
@@ -13,8 +13,11 @@
             </a>
         </div>
 
+        {{-- Sections --}}
+        <x-menu.sections :type="$menu" class="order-3 basis-full lg:order-2 lg:basis-auto" />
+
         {{-- Right icons --}}
-        <div class="flex items-center space-x-3 shrink-0 order-3 ml-auto">
+        <div class="flex items-center space-x-3 shrink-0 order-2 lg:order-3 ml-auto">
             @livewire('search.menu-item')
             @auth
                 <x-menu.user-icon />
@@ -25,26 +28,8 @@
             @endauth
         </div>
 
-        {{-- Menu --}}
-        <nav
-            class="
-                order-4
-                basis-full
-                mt-4
-                flex
-                justify-start
-
-                xl:order-2
-                xl:basis-auto
-                xl:mt-0
-                xl:justify-center
-                xl:px-4
-            "
-            aria-label="Primary navigation"
-        >
-            <x-menu :type="$menu" />
-        </nav>
-
     </div>
-</header>
 
+    {{-- Section menu --}}
+    <x-menu :type="$menu" />
+</header>

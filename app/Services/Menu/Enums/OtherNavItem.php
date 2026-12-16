@@ -47,4 +47,11 @@ enum OtherNavItem implements Navigable
         };
     }
 
+    public function activeRoutes(): array
+    {
+        return match ($this) {
+            self::SetList => ['omr.sets.show', 'omr.show.setnumber'],
+            default => [],
+        };
+    }
 }
