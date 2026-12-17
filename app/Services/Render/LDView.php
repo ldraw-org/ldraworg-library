@@ -128,6 +128,8 @@ class LDView
         }
 
         $png = imagecreatefrompng($imagepath);
+        // A blank render is saved as a palette image with a transparent index, which imagepng drops when saving alpha
+        imagepalettetotruecolor($png);
         imagesavealpha($png, true);
 
         return $png;
