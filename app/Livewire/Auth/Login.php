@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Auth;
 
+use App\Livewire\Auth\Traits\ThrottlesAttempts;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
@@ -17,6 +18,7 @@ use Livewire\Component;
 class Login extends Component implements HasSchemas
 {
     use InteractsWithSchemas;
+    use ThrottlesAttempts;
 
     public ?array $data = [];
 
@@ -49,26 +51,26 @@ class Login extends Component implements HasSchemas
     {
         $data = $this->form->getState();
 
-        $throttleKey = Str::transliterate(Str::lower($data['login']) . '|' . request()->ip());
+        $accountKey = 'login|' . Str::transliterate(Str::lower($data['login'])) . '|' . request()->ip();
+        $limits = [
+            $accountKey => 5,
+            'login|' . request()->ip() => 20,
+        ];
 
-        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
-            $seconds = RateLimiter::availableIn($throttleKey);
-
-            throw ValidationException::withMessages([
-                'data.login' => "Too many login attempts. Please try again in {$seconds} seconds.",
-            ]);
-        }
+        $this->ensureNotThrottled($limits, 'data.login');
 
         $field = filter_var($data['login'], FILTER_VALIDATE_EMAIL) ? 'email' : 'name';
 
         if (!Auth::attempt([$field => $data['login'], 'password' => $data['password']], $data['remember'])) {
+            $this->hitThrottles($limits);
+
             throw ValidationException::withMessages([
                 'data.login' => 'Invalid credentials.',
             ]);
         }
 
-        RateLimiter::clear($throttleKey);
-        request()->session()->regenerate();
+        RateLimiter::clear($accountKey);
+        session()->regenerate();
         $this->redirectIntended();
     }
 

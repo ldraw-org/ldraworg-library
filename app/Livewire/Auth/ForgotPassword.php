@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Auth;
 
+use App\Livewire\Auth\Traits\ThrottlesAttempts;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
@@ -14,6 +15,7 @@ use Livewire\Component;
 class ForgotPassword extends Component implements HasSchemas
 {
     use InteractsWithSchemas;
+    use ThrottlesAttempts;
 
     public ?array $data = [];
 
@@ -37,6 +39,10 @@ class ForgotPassword extends Component implements HasSchemas
     public function store(): void
     {
         $data = $this->form->getState();
+
+        $limits = ['forgot-password|' . request()->ip() => 5];
+        $this->ensureNotThrottled($limits, 'data.email');
+        $this->hitThrottles($limits);
 
         Password::sendResetLink($data);
 
