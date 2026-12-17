@@ -9,7 +9,7 @@ additional_fqdns: []
 database:
     type: mysql
     version: "8.4"
-webimage_extra_packages: [optipng, imagemagick, jpegoptim, pngquant, gifsicle, libavif-bin, php8.5-imap, php8.5-imagick, php8.5-sqlite3]
+webimage_extra_packages: [optipng, jpegoptim, pngquant, gifsicle, libavif-bin, php8.5-sqlite3]
 web_extra_daemons:
   - name: horizon
     command: php artisan horizon
