@@ -24,6 +24,8 @@ use Filament\Forms\Components\TextInput;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table as Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
@@ -35,7 +37,7 @@ class UserManagePage extends BasicResourceManagePage
     /** @var array<string, ?DiscourseUser> forum accounts looked up during this request, keyed by lower-case username */
     protected array $forumAccounts = [];
 
-    public function mount(): void
+    protected function authorizeAccess(): void
     {
         $this->authorize('add', User::class);
     }
@@ -56,7 +58,7 @@ class UserManagePage extends BasicResourceManagePage
                     ->searchable(),
                 TextColumn::make('email')
                     ->searchable()
-                    ->visible(Auth::user()?->can(Permission::UserViewEmail)),
+                    ->visible(fn (): bool => $this->canViewEmail()),
                 TextColumn::make('license.name')
                     ->sortable(),
                 TextColumn::make('roles.name')
@@ -84,11 +86,12 @@ class UserManagePage extends BasicResourceManagePage
                         return $this->withForumAccount($data, null);
                     })
                     ->after(fn () => SyncForumGroups::dispatch())
-                    ->visible(fn () => Auth::user()?->can('create', User::class))
+                    ->visible(fn () => Auth::user()?->can('add', User::class))
             ])
             ->recordActions([
                 EditAction::make()
                     ->schema($this->formSchema())
+                    ->mutateRecordDataUsing(fn (array $data): array => $this->canViewEmail() ? $data : Arr::except($data, 'email'))
                     ->mutateDataUsing(fn (array $data, User $record): array => $this->withForumAccount($data, $record))
                     ->after(fn () => SyncForumGroups::dispatch())
                     ->visible(fn (User $u) => Auth::user()?->can('update', $u))
@@ -116,7 +119,8 @@ class UserManagePage extends BasicResourceManagePage
             TextInput::make('email')
                 ->email()
                 ->required()
-                ->maxLength(255),
+                ->maxLength(255)
+                ->visible(fn (string $operation): bool => $operation === 'create' || $this->canViewEmail()),
             Select::make('license')
                 ->options(License::options())
                 ->default(app(LibrarySettings::class)->default_part_license)
@@ -132,7 +136,11 @@ class UserManagePage extends BasicResourceManagePage
                 ->default('UTC')
                 ->required(),
             Select::make('roles')
-                ->relationship('roles', titleAttribute: 'name')
+                ->relationship(
+                    'roles',
+                    titleAttribute: 'name',
+                    modifyQueryUsing: fn (Builder $query): Builder => $this->assignableRoles($query),
+                )
                 ->multiple()
                 ->preload()
                 ->required(),
@@ -147,6 +155,21 @@ class UserManagePage extends BasicResourceManagePage
                 ])
                 ->columns(3),
         ];
+    }
+
+    protected function canViewEmail(): bool
+    {
+        return Auth::user()?->can(Permission::UserViewEmail) ?? false;
+    }
+
+    /**
+     * Leaves out the Super Admin role unless the current user is a Super Admin.
+     */
+    protected function assignableRoles(Builder $query): Builder
+    {
+        return Auth::user()?->hasRole('Super Admin')
+            ? $query
+            : $query->where('roles.name', '<>', 'Super Admin');
     }
 
     /**

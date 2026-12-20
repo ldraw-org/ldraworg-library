@@ -12,11 +12,14 @@ class UserPolicy
         return $user->can(Permission::UserAdd);
     }
 
+    /**
+     * Super Admins may only be edited by other Super Admins, who pass through Gate::before.
+     */
     public function update(User $user, User $model)
     {
         return $user->id !== $model->id &&
-            (($user->can(Permission::UserUpdate) && !$model->hasRole('Super Admin')) ||
-            $user->can(Permission::UserUpdateSuperuser));
+            !$model->hasRole('Super Admin') &&
+            $user->can(Permission::UserUpdate);
     }
 
     public function delete(User $user, User $model)

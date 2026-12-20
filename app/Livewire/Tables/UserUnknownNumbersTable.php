@@ -72,6 +72,7 @@ class UserUnknownNumbersTable extends BasicTable
             ->headerActions([
                 Action::make('request')
                     ->label('Request Numbers')
+                    ->visible(fn (): bool => Auth::user()?->can('create', UnknownPartNumber::class) ?? false)
                     ->schema([
                         Quantity::make('request_number')
                             ->label('How many numbers are you requesting?')

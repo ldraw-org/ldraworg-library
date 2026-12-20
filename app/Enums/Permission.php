@@ -5,7 +5,6 @@ namespace App\Enums;
 enum Permission: string
 {
     case PartSubmitRegular = 'part.submit.regular';
-    case PartSubmitFix = 'part.submit.fix';
 
     case PartEditHeader = 'part.edit.header';
     case PartEditNumber = 'part.edit.number';
@@ -27,8 +26,6 @@ enum Permission: string
 
     case PartOwnVoteHold = 'part.own.vote.hold';
     case PartOwnVoteCertify = 'part.own.vote.certify';
-    case PartOwnComment = 'part.own.comment';
-    case PartOwnEditHeader = 'part.own.edit.header';
 
     case LdconfigEdit = 'ldconfig.edit';
 
@@ -36,14 +33,7 @@ enum Permission: string
 
     case UserAdd = 'user.add';
     case UserUpdate = 'user.update';
-    case UserUpdateSuperuser = 'user.manage.superuser';
     case UserDelete = 'user.delete';
-
-    case RoleAdd = 'role.add';
-    case RoleModify = 'role.modify';
-    case RoleDelete = 'role.delete';
-
-    case EditFiles = 'edit.files';
 
     case PartKeywordsManage = 'keywords.manage';
 
@@ -54,7 +44,6 @@ enum Permission: string
     case ReviewSummaryManage = 'review-summary.manage';
 
     case RoleManage = 'role.manage';
-    case RoleManageSuperuser = 'role.manage.superuser';
 
     case DocumentViewUnpublished = 'documentation.view.unpublished';
     case DocumentViewRestricted = 'documentation.view.restricted';
@@ -62,6 +51,7 @@ enum Permission: string
     case DocumentCategoryManage = 'document-category.manage';
 
     case PulseView = 'pulse.view';
+    case HorizonView = 'horizon.view';
 
     case AdminDashboardView = 'admin.dashboard.view';
 
@@ -70,7 +60,6 @@ enum Permission: string
     case PartReleaseCreate = 'release.create';
     case PartReleaseViewProgress = 'release.progress.view';
 
-    case OmrModelSubmit = 'omr.model.submit';
     case OmrModelApprove = 'omr.model.approve';
     case OmrModelEdit = 'omr.model.edit';
 }

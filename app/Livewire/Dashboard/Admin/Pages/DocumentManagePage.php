@@ -19,7 +19,7 @@ class DocumentManagePage extends BasicResourceManagePage
     public string $title = "Manage Documents";
     protected string $menu = 'admin';
 
-    public function mount(): void
+    protected function authorizeAccess(): void
     {
         $this->authorize('manage', Document::class);
     }

@@ -28,6 +28,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Unique;
 use Livewire\Attributes\Computed;
@@ -52,6 +53,14 @@ class DocumentEditPage extends Component implements HasActions, HasSchemas
         $this->authorize('manage', Document::class);
         $this->document = $document?->exists ? $document : null;
         $this->form->fill($this->document?->attributesToArray());
+    }
+
+    /**
+     * Checks again on every update, so a page left open stops working once the permission is taken away.
+     */
+    public function hydrate(): void
+    {
+        $this->authorize('manage', Document::class);
     }
 
     public function form(Schema $schema): Schema
@@ -87,6 +96,8 @@ class DocumentEditPage extends Component implements HasActions, HasSchemas
                     ->label('Category')
                     ->relationship(name: 'category', titleAttribute: 'title')
                     ->createOptionForm($this->documentCategoryFields())
+                    ->createOptionAction(fn (Action $action): Action => $action
+                        ->visible(fn (): bool => Auth::user()?->can('manage', DocumentCategory::class) ?? false))
                     ->required()
                     ->createOptionUsing(function (array $data): int {
                         $data['order'] = DocumentCategory::nextOrder();

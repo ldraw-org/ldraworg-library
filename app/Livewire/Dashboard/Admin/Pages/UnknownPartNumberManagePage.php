@@ -19,7 +19,7 @@ class UnknownPartNumberManagePage extends BasicResourceManagePage
     public string $title = 'Manage uXXXX Number Reservations';
     protected string $menu = 'admin';
 
-    public function mount(): void
+    protected function authorizeAccess(): void
     {
         $this->authorize('manage', UnknownPartNumber::class);
     }

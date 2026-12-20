@@ -64,7 +64,8 @@ enum AdminNavItem implements Navigable
             self::PartReleaseManage => Auth::user()?->can('manage', \App\Models\Part\PartRelease::class) ?? false,
             self::UsersManage => Auth::user()?->can('add', \App\Models\User::class) ?? false,
             self::RolesManage => Auth::user()?->can('viewAny', \Spatie\Permission\Models\Role::class) ?? false,
-            self::DocumentationManage, self::DocumentationCategoryManage => Auth::user()?->can('manage', \App\Models\Document\Document::class) ?? false,
+            self::DocumentationManage => Auth::user()?->can('manage', \App\Models\Document\Document::class) ?? false,
+            self::DocumentationCategoryManage => Auth::user()?->can('manage', \App\Models\Document\DocumentCategory::class) ?? false,
             self::ReviewSummariesManage => Auth::user()?->can('manage', \App\Models\ReviewSummary::class) ?? false,
         };
     }

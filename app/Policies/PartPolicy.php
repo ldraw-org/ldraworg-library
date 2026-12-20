@@ -47,13 +47,15 @@ class PartPolicy
 
     public function flagManualHold(User $user, Part $part)
     {
-        return $part->isUnofficial() &&
+        return !$this->settings->tracker_locked &&
+            $part->isUnofficial() &&
             $user->can(Permission::PartFlagManualHold);
     }
 
     public function flagDelete(User $user, Part $part)
     {
-        return $part->isUnofficial() &&
+        return !$this->settings->tracker_locked &&
+            $part->isUnofficial() &&
             $user->can(Permission::PartFlagDelete);
     }
 

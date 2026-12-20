@@ -17,7 +17,7 @@ class ReviewSummaryManagePage extends BasicResourceManagePage
     public string $title = "Manage Review Summaries";
     protected string $menu = 'admin';
 
-    public function mount(): void
+    protected function authorizeAccess(): void
     {
         $this->authorize('manage', ReviewSummary::class);
     }

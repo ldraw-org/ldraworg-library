@@ -58,7 +58,8 @@ it('leaves out groups with no item the user may see', function () {
     $response = $this->actingAs($user)->get(route('admin.documents.index'));
 
     $response->assertOk()
-        ->assertSee('Add/Edit Documentation Categories')
+        ->assertSee('Add/Edit Documentation')
+        ->assertDontSee('Add/Edit Documentation Categories')
         ->assertDontSee('Library General');
 });
 

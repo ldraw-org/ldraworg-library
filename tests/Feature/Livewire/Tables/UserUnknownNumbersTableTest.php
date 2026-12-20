@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Permission;
 use App\Livewire\Tables\UserUnknownNumbersTable;
 use App\Models\Part\Part;
 use App\Models\Part\UnknownPartNumber;
@@ -25,7 +26,7 @@ function reserveForSomeoneElse(iterable $numbers): void
 }
 
 it('reserves the lowest free numbers from 9000 for the user and lists them', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create()->givePermissionTo(Permission::PartSubmitRegular);
     reserveForSomeoneElse([9000, 9002]);
     $this->actingAs($user);
 
@@ -38,7 +39,7 @@ it('reserves the lowest free numbers from 9000 for the user and lists them', fun
 });
 
 it('continues from 0001 once 9000 to 9999 are reserved', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create()->givePermissionTo(Permission::PartSubmitRegular);
     reserveForSomeoneElse([...range(9000, 9999), 1]);
     $this->actingAs($user);
 
@@ -49,7 +50,7 @@ it('continues from 0001 once 9000 to 9999 are reserved', function () {
 });
 
 it('tells the user when fewer numbers are left than requested', function (array $free, string $title) {
-    $user = User::factory()->create();
+    $user = User::factory()->create()->givePermissionTo(Permission::PartSubmitRegular);
     reserveForSomeoneElse(array_diff(range(1, 9999), $free));
     $this->actingAs($user);
 
@@ -88,4 +89,10 @@ it('lets the user clear a note', function () {
         ->call('updateTableColumnState', 'notes', (string) $unk->id, '');
 
     expect($unk->fresh()->notes)->toBeEmpty();
+});
+
+it('only offers new numbers to users who may submit parts', function () {
+    $this->actingAs(User::factory()->create());
+
+    Livewire::test(UserUnknownNumbersTable::class)->assertActionHidden(TestAction::make('request')->table());
 });

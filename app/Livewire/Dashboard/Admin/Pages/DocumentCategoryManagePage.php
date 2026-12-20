@@ -18,7 +18,7 @@ class DocumentCategoryManagePage extends BasicResourceManagePage
     public string $title = "Manage Document Categories";
     protected string $menu = 'admin';
 
-    public function mount(): void
+    protected function authorizeAccess(): void
     {
         $this->authorize('manage', DocumentCategory::class);
     }

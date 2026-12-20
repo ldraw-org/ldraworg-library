@@ -103,6 +103,19 @@ class User extends Authenticatable
         }
     }
 
+    /**
+     * Whether the PROTECTED_USERS env value names this user, so that only they may modify their account.
+     * Compares the stored name, ignoring case as the database does.
+     */
+    public function isProtected(): bool
+    {
+        return in_array(
+            mb_strtolower((string) $this->getOriginal('name')),
+            array_map(mb_strtolower(...), config('ldraw.protected_users')),
+            true,
+        );
+    }
+
     public function historyString(): string
     {
         if ($this->is_synthetic === true) {

@@ -18,7 +18,7 @@ class PartKeywordManagePage extends BasicResourceManagePage
     public string $title = "Manage Part Keywords";
     protected string $menu = 'admin';
 
-    public function mount(): void
+    protected function authorizeAccess(): void
     {
         $this->authorize('manage', PartKeyword::class);
     }

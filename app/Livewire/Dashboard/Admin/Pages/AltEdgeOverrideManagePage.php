@@ -23,7 +23,7 @@ class AltEdgeOverrideManagePage extends BasicResourceManagePage
     public string $title = 'LDCfgalt Edge Exceptions';
     protected string $menu = 'admin';
 
-    public function mount(): void
+    protected function authorizeAccess(): void
     {
         $this->authorize('manage', AltEdgeOverride::class);
     }

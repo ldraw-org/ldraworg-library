@@ -7,6 +7,14 @@ use App\Models\User;
 
 class PartReleasePolicy
 {
+    /**
+     * Editing past releases is for Super Admins only, who pass through Gate::before.
+     */
+    public function manage(User $user): bool
+    {
+        return false;
+    }
+
     public function create(User $user): bool
     {
         return $user->can(Permission::PartReleaseCreate);

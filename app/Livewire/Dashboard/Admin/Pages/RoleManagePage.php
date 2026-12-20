@@ -10,6 +10,7 @@ use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\TextInput;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\Auth;
 use Spatie\Permission\Models\Role;
 
 class RoleManagePage extends BasicResourceManagePage
@@ -17,7 +18,7 @@ class RoleManagePage extends BasicResourceManagePage
     public string $title = "Manage Roles";
     protected string $menu = 'admin';
 
-    public function mount(): void
+    protected function authorizeAccess(): void
     {
         $this->authorize('viewAny', Role::class);
     }
@@ -36,9 +37,10 @@ class RoleManagePage extends BasicResourceManagePage
             ])
             ->recordActions([
                 EditAction::make()
-                    ->schema($this->formSchema()),
+                    ->schema($this->formSchema())
+                    ->visible(fn (Role $r): bool => Auth::user()?->can('manage', $r) ?? false),
                 DeleteAction::make()
-                    ->hidden(fn (Role $r) => $r->users->isEmpty())
+                    ->visible(fn (Role $r): bool => $r->users->isEmpty() && (Auth::user()?->can('manage', $r) ?? false))
             ])
             ->headerActions([
                 CreateAction::make()

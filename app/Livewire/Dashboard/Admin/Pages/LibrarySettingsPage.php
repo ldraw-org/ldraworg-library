@@ -88,6 +88,14 @@ class LibrarySettingsPage extends Component implements HasActions, HasSchemas
         $this->form->fill($form_data);
     }
 
+    /**
+     * Checks again on every update, so a page left open stops working once the permission is taken away.
+     */
+    public function hydrate(): void
+    {
+        $this->authorize(Permission::SiteSettingsEdit);
+    }
+
     public function saveSettings(LibrarySettings $settings)
     {
         $form_data = $this->form->getState();

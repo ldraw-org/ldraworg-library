@@ -41,6 +41,14 @@ class Create extends Component implements HasSchemas, HasTable, HasActions
         $this->authorize('create', PartRelease::class);
     }
 
+    /**
+     * Checks again on every update, so a page left open stops working once the permission is taken away.
+     */
+    public function hydrate(): void
+    {
+        $this->authorize('create', PartRelease::class);
+    }
+
     public function table(Table $table): Table
     {
         return $table

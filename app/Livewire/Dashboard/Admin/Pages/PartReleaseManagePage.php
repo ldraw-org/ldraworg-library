@@ -18,7 +18,7 @@ class PartReleaseManagePage extends BasicResourceManagePage
 {
     public string $title = 'Manage Part Releases';
 
-    public function mount(): void
+    protected function authorizeAccess(): void
     {
         $this->authorize('manage', PartRelease::class);
     }

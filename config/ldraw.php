@@ -37,6 +37,9 @@ return [
     // Choose between cloudflare disk or local storage
     'archive_disk' => env('ARCHIVE_DISK', 'local'),
 
+    // User names, comma separated in the env value, of accounts only their owners can modify. Not even Super Admins can.
+    'protected_users' => array_values(array_filter(array_map('trim', explode(',', (string) env('PROTECTED_USERS', ''))))),
+
     // Local user Password
     'local_user_password' => env('LOCAL_USER_PASSWORD', null),
 

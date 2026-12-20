@@ -6,6 +6,7 @@ use App\Enums\Permission;
 use App\Listeners\PartEventSubscriber;
 use App\Models\Omr\Set;
 use App\Models\User;
+use App\Models\Vote;
 use App\Policies\RolePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\ServiceProvider;
@@ -69,9 +70,15 @@ class AppServiceProvider extends ServiceProvider
         Password::defaults(fn () => Password::min(8));
 
 
-        // Allow Super Users full access excluding voting
-        Gate::before(function (User $user, string $ability) {
-            return !in_array($ability, ['vote', 'allCertify', 'allAdmin']) && $user->hasRole('Super Admin') ? true : null;
+        // Super Admins hold every permission and pass every policy except VotePolicy, whose rules decide which votes a part can take
+        // Nobody, Super Admins included, may act on a protected user other than themselves
+        Gate::before(function (User $user, string $ability, array $arguments) {
+            $target = $arguments[0] ?? null;
+            if ($target instanceof User && $target->isNot($user) && $target->isProtected()) {
+                return false;
+            }
+
+            return $target !== Vote::class && $user->hasRole('Super Admin') ? true : null;
         });
 
         // Manually register Role policy
