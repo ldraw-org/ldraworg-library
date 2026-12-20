@@ -25,7 +25,7 @@ class SetPbg
     ) {
     }
 
-    public function pbg(string $setNumber, bool $addIfMissing = false): string|false
+    public function pbg(string $setNumber, bool $addIfMissing = false, bool $includeSpares = true): string|false
     {
         $set = $this->setWriter->findFromSetNumber($setNumber, $addIfMissing);
 
@@ -43,7 +43,11 @@ class SetPbg
             return false;
         }
 
-        $items = $this->collectItems($set->rebrickable_parts()->with('linked_parts')->get());
+        $setParts = $set->rebrickable_parts()
+            ->when(! $includeSpares, fn (Builder $query) => $query->where('rebrickable_parts_sets.is_spare', false))
+            ->with('linked_parts')
+            ->get();
+        $items = $this->collectItems($setParts);
 
         return $this->makePbg($set, $this->resolveAliases($items));
     }
@@ -202,7 +206,7 @@ class SetPbg
             '[options]',
             'kind=basic',
             "caption=Set {$set->number} - {$set->name}",
-            "description=Parts in set {$set->number}",
+            "description=Parts in set {$set->number} - {$set->name}",
             'sortDesc=false',
             'sortOn=description',
             'sortCaseInSens=true',

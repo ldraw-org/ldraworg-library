@@ -106,6 +106,20 @@ it('builds a pbg from the stored parts of an old set without calling Rebrickable
     expect($generator->messages->isEmpty())->toBeTrue();
 });
 
+it('leaves out spare parts when they are not wanted', function () {
+    $set = pbgSet();
+    $brick = pbgRebrickablePart('3001');
+    pbgLdrawPart('3001', $brick);
+    pbgAttach($set, $brick, 4, 3);
+    pbgAttach($set, $brick, 4, 1, true);
+    pbgAttach($set, pbgRebrickablePart('9999'), 4, 1, true);
+
+    $generator = app(SetPbg::class);
+
+    expect(pbgItems($generator->pbg('1234-1', includeSpares: false)))->toBe(['3001.dat: [color=4][count=3]']);
+    expect($generator->messages->isEmpty())->toBeTrue();
+});
+
 it('prefers the linked part sharing the Rebrickable number, then the first linked part', function () {
     $set = pbgSet();
     $exact = pbgRebrickablePart('3062b');

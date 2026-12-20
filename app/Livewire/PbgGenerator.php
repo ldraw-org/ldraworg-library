@@ -5,6 +5,7 @@ namespace App\Livewire;
 use Filament\Schemas\Schema;
 use App\Services\Support\SetPbg;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Illuminate\Contracts\View\View;
@@ -41,7 +42,10 @@ class PbgGenerator extends Component implements HasSchemas
             ->components([
                 TextInput::make('set-number')
                     ->required()
-                    ->string()
+                    ->string(),
+                Toggle::make('include-extra-parts')
+                    ->helperText('Count the spare parts packed with the set')
+                    ->default(true),
             ])
             ->statePath('data');
     }
@@ -54,7 +58,7 @@ class PbgGenerator extends Component implements HasSchemas
             $set .= '-1';
         }
         $set_pbg = app(SetPbg::class);
-        $this->pbg = $set_pbg->pbg($set, true) ?: null;
+        $this->pbg = $set_pbg->pbg($set, true, $data['include-extra-parts']) ?: null;
         $this->hasMessages = $set_pbg->messages->isNotEmpty();
         $this->hasErrors = $set_pbg->messages->has('errors');
         $this->errors = $set_pbg->messages->get('errors');
