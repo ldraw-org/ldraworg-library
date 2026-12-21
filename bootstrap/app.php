@@ -1,10 +1,14 @@
 <?php
 
+use App\Livewire\Auth\Login;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Sentry\Laravel\Integration;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -27,6 +31,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo('/login');
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        // A page that is not available right after logging in or out falls back to home
+        $exceptions->render(function (AuthenticationException|HttpExceptionInterface $e, Request $request) {
+            $isUnavailable = $e instanceof AuthenticationException || $e->getStatusCode() === 403;
+            if ($isUnavailable && $request->hasSession() && $request->session()->get(Login::REDIRECTED_AFTER_AUTH)) {
+                return redirect()->route('index');
+            }
+        });
         if (app()->environment() === 'production') {
             Integration::handles($exceptions);
         }

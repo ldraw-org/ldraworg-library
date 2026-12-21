@@ -23,7 +23,7 @@
                 <x-menu.user-icon />
             @else
                 <div class="border rounded-lg px-2 py-1 bg-white">
-                    <a href="{{ route('login') }}">Login</a>
+                    <a href="{{ request()->routeIs('login') ? route('login') : route('login', ['redirect' => request()->fullUrl()]) }}">Login</a>
                 </div>
             @endauth
         </div>

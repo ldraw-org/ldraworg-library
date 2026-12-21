@@ -42,6 +42,7 @@
                 <li class="border-t border-gray-100">
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf
+                        <input type="hidden" name="redirect" value="{{ request()->fullUrl() }}">
                         <button type="submit" class="{{ $itemClasses }}">Logout</button>
                     </form>
                 </li>

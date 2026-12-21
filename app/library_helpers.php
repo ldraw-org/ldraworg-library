@@ -14,6 +14,16 @@ if (!function_exists('version')) {
     }
 }
 
+if (!function_exists('is_local_url')) {
+    /**
+     * Whether the URL is an absolute URL on this site, to prevent open redirects.
+     */
+    function is_local_url(string $url): bool
+    {
+        return str_starts_with($url, url('/') . '/');
+    }
+}
+
 if (!function_exists('tracker_locked')) {
     function tracker_locked(): bool
     {

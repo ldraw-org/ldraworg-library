@@ -111,3 +111,77 @@ it('gives the same reset error for an unknown email as for a bad token', functio
 
     expect($unknownEmail)->toBe($badToken);
 });
+
+it('returns to the page the login link was clicked on', function () {
+    $user = User::factory()->create(['password' => Hash::make('correct-password')]);
+    $page = route('tracker.weekly', ['page' => 2]);
+
+    $this->get(route('tracker.main'))->assertSee(e(route('login', ['redirect' => route('tracker.main')])), false);
+
+    Livewire::withQueryParams(['redirect' => $page])
+        ->test(Login::class)
+        ->set('data.login', $user->name)
+        ->set('data.password', 'correct-password')
+        ->call('login')
+        ->assertRedirect($page);
+});
+
+it('returns to the protected page that required login', function () {
+    $user = User::factory()->create(['password' => Hash::make('correct-password')]);
+
+    $this->get(route('dashboard.index'))->assertRedirect('/login');
+
+    attemptLogin($user->name, 'correct-password')->assertRedirect(route('dashboard.index'));
+});
+
+it('ignores redirects to other sites', function (string $redirect) {
+    $user = User::factory()->create(['password' => Hash::make('correct-password')]);
+
+    Livewire::withQueryParams(['redirect' => $redirect])
+        ->test(Login::class)
+        ->set('data.login', $user->name)
+        ->set('data.password', 'correct-password')
+        ->call('login')
+        ->assertRedirect('/');
+})->with([
+    'https://evil.example.com/',
+    '//evil.example.com/',
+    fn () => url('/') . '.evil.example.com/',
+]);
+
+it('falls back to home when the page is forbidden right after login', function () {
+    $user = User::factory()->create();
+    session()->flash(Login::REDIRECTED_AFTER_AUTH, true);
+    session()->save();
+
+    $this->actingAs($user)
+        ->get(route('tracker.release.create'))
+        ->assertRedirect(route('index'));
+
+    $this->actingAs($user)->get(route('tracker.release.create'))->assertForbidden();
+});
+
+it('returns to the current page after logout', function () {
+    $user = User::factory()->create();
+    $page = route('tracker.weekly', ['page' => 2]);
+
+    $this->actingAs($user)->get($page)->assertSee('<input type="hidden" name="redirect" value="' . e($page) . '">', false);
+
+    $this->actingAs($user)->post(route('logout'), ['redirect' => $page])->assertRedirect($page);
+    expect(Auth::check())->toBeFalse();
+});
+
+it('ignores logout redirects to other sites', function () {
+    $this->actingAs(User::factory()->create())
+        ->post(route('logout'), ['redirect' => 'https://evil.example.com/'])
+        ->assertRedirect('/');
+});
+
+it('falls back to home when the page requires login right after logout', function () {
+    $this->actingAs(User::factory()->create())
+        ->post(route('logout'), ['redirect' => route('dashboard.index')])
+        ->assertRedirect(route('dashboard.index'));
+
+    $this->get(route('dashboard.index'))->assertRedirect(route('index'));
+    $this->get(route('dashboard.index'))->assertRedirect('/login');
+});

@@ -20,10 +20,20 @@ class Login extends Component implements HasSchemas
     use InteractsWithSchemas;
     use ThrottlesAttempts;
 
+    /**
+     * Session flash key marking the request that follows a login or logout.
+     */
+    public const string REDIRECTED_AFTER_AUTH = 'redirected_after_auth';
+
     public ?array $data = [];
 
     public function mount(): void
     {
+        $redirect = request()->query('redirect');
+        if (is_string($redirect) && is_local_url($redirect) && !str_starts_with($redirect, route('login'))) {
+            redirect()->setIntendedUrl($redirect);
+        }
+
         $this->form->fill();
     }
 
@@ -71,6 +81,7 @@ class Login extends Component implements HasSchemas
 
         RateLimiter::clear($accountKey);
         session()->regenerate();
+        session()->flash(self::REDIRECTED_AFTER_AUTH, true);
         $this->redirectIntended();
     }
 
