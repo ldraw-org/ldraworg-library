@@ -79,8 +79,12 @@ class LDrawModelMaker
                   $lines[] = $p->get();
               }
           });
-        return $file .= implode("\r\n", $lines) . "\r\n";
-        ;
+        // Raw model strings may have no line ending before the first embedded file.
+        if ($lines !== [] && is_string($model)) {
+            $file = rtrim($file, "\r\n") . "\r\n";
+        }
+
+        return $file . implode("\r\n", $lines) . "\r\n";
     }
 
 
