@@ -36,14 +36,14 @@ enum PreviewRotation: string implements HasLabel
         };
     }
 
-    protected function previewString(): string
+    protected function previewString(int $colour = 16): string
     {
-        return "16 0 0 0 {$this->value}";
+        return "{$colour} 0 0 0 {$this->value}";
     }
 
-    public function commandString(): string
+    public function commandString(int $colour = 16): string
     {
-        return "1 {$this->previewString()}";
+        return "1 {$this->previewString($colour)}";
     }
 
     public function ldrawString(): string

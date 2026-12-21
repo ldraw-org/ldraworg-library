@@ -4,6 +4,7 @@ namespace App\Services\LDraw;
 
 use App\Models\Omr\OmrModel;
 use App\Models\Part\Part;
+use App\Services\LDConfig\ColourLookup;
 use App\Services\Parser\ImprovedParser;
 use App\Services\Parser\ParsedPartCollection;
 use Illuminate\Database\Eloquent\Collection;
@@ -12,6 +13,22 @@ use Illuminate\Support\Str;
 
 class LDrawModelMaker
 {
+    public function __construct(
+        protected ColourLookup $colours,
+    ) {
+    }
+
+    private function previewColour(Part $part): int
+    {
+        // Interpret a single colour hint only. Do not pass CMDLINE options to LDView.
+        if (!preg_match('/\A-c(0|[1-9][0-9]{0,8})\z/', trim($part->cmdline ?? ''), $match)) {
+            return 16;
+        }
+
+        $code = (int) $match[1];
+        return $code !== 24 && in_array($code, $this->colours->codes(), true) ? $code : 16;
+    }
+
     public function partMpd(Part $part): string
     {
         if ($part->isTexmap()) {
@@ -20,7 +37,7 @@ class LDrawModelMaker
         $file = [];
         $topModelName = basename($part->filename, '.dat') . '.ldr';
         $file[] = "0 FILE {$topModelName}";
-        $file[] = $part->preview->commandString() . " {$part->meta_name}";
+        $file[] = $part->preview->commandString($this->previewColour($part)) . " {$part->meta_name}";
         $file[] = "0 FILE {$part->meta_name}";
         $file[] = $part->get();
         $this->getPartSubparts($part)
