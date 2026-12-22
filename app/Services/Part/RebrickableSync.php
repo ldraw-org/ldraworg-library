@@ -18,7 +18,8 @@ use Illuminate\Support\Collection;
  * still linked.
  *
  * A part linked only to colour combinations is not a pattern, so it gets the Colour Combination keyword and
- * loses the "Pattern" ending its description.
+ * loses the "Pattern" ending its description. Other patterns and stickers get the first sets they appeared in
+ * as their only set keywords, in place of any others and of CMF.
  */
 class RebrickableSync
 {
@@ -41,6 +42,7 @@ class RebrickableSync
         $part->setExternalSiteKeywords($updateOfficial);
         if ($part->isUnofficial() || $updateOfficial) {
             $this->markColourCombination($part);
+            $this->updateSetKeywords($part);
         }
         $this->generateHeader->updatePartHeader($part);
     }
@@ -66,6 +68,18 @@ class RebrickableSync
         return $part->isLinkedColourCombination()
             && (!$this->hasColourCombinationKeyword($part)
                 || $this->withoutPatternEnding($part->description) !== $part->description);
+    }
+
+    /**
+     * Whether the set keywords differ from Rebrickable's sets. An official part is changed only when it is a minor edit
+     * already, so that the sync doesn't reissue thousands of parts just for them.
+     */
+    public function needsSetKeywordUpdate(Part $part): bool
+    {
+        $keywords = $part->keywords->toBase()->pluck('keyword');
+
+        return ($part->isUnofficial() || $part->has_minor_edit)
+            && $part->withRebrickableSets($keywords)->sort()->values()->all() !== $keywords->sort()->values()->all();
     }
 
     /**
@@ -112,6 +126,7 @@ class RebrickableSync
 
         $part->setExternalSiteKeywords(updateOfficial: true);
         $this->markColourCombination($part);
+        $this->updateSetKeywords($part);
         $this->generateHeader->updatePartHeader($part);
     }
 
@@ -133,6 +148,14 @@ class RebrickableSync
         $part->description = $this->withoutPatternEnding($part->description);
         if ($part->isOfficial()) {
             $part->has_minor_edit = true;
+        }
+    }
+
+    protected function updateSetKeywords(Part $part): void
+    {
+        if ($this->needsSetKeywordUpdate($part)) {
+            $part->setKeywords($part->withRebrickableSets($part->keywords->toBase()->pluck('keyword'))->all());
+            $part->load('keywords');
         }
     }
 

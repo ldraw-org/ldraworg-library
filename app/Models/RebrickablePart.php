@@ -26,6 +26,7 @@ class RebrickablePart extends Model
      *     'brickset': 'array',
      *     'lego': 'array',
      *     'ldraw': 'array',
+     *     'first_sets': 'array',
      *     'is_local': 'boolean',
      *     'refreshed_at': 'datetime'
      * }
@@ -38,6 +39,7 @@ class RebrickablePart extends Model
             'brickset' => 'array',
             'lego' => 'array',
             'ldraw' => 'array',
+            'first_sets' => 'array',
             'is_local' => 'boolean',
             'refreshed_at' => 'datetime',
         ];
@@ -50,6 +52,18 @@ class RebrickablePart extends Model
     public function isColourCombination(): bool
     {
         return !$this->is_local && preg_match('/pat\d+$/', $this->number) === 1;
+    }
+
+    /**
+     * Whether the sets holding this part are those of each LDraw part tied to it. Rebrickable has only the plain
+     * part for some patterns, so a plain part tied to several says nothing about any one of them.
+     */
+    public function hasSetsOfLinkedParts(): bool
+    {
+        return $this->rb_part_category_id === 58
+            || !is_null($this->print_of)
+            || preg_match('/(pr|pat)\d+$/', $this->number) === 1
+            || count($this->ldraw ?? []) < 2;
     }
 
     /**

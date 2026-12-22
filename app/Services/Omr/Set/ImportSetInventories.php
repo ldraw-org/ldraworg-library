@@ -53,7 +53,7 @@ class ImportSetInventories
      */
     public function handle(): array
     {
-        $this->latest = $this->latestInventories();
+        $this->latest = $this->rebrickableCsv->latestInventories();
         $this->children = $this->children();
         $stickerSets = $this->readInventoryParts();
 
@@ -97,7 +97,7 @@ class ImportSetInventories
      */
     public function importSet(Set $set): bool
     {
-        $this->latest = $this->latestInventories();
+        $this->latest = $this->rebrickableCsv->latestInventories();
         if (!isset($this->latest[$set->number])) {
             return false;
         }
@@ -148,24 +148,6 @@ class ImportSetInventories
     protected function line(array $row): string
     {
         return "{$row['part_num']}\t{$row['color_id']}\t{$row['quantity']}\t" . ($row['is_spare'] === 'True' ? 1 : 0);
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    protected function latestInventories(): array
-    {
-        $latest = [];
-        $versions = [];
-        foreach ($this->rebrickableCsv->rows(RebrickableCsvFile::Inventories) as $row) {
-            $version = (int) $row['version'];
-            if ($version > ($versions[$row['set_num']] ?? 0)) {
-                $versions[$row['set_num']] = $version;
-                $latest[$row['set_num']] = $row['id'];
-            }
-        }
-
-        return $latest;
     }
 
     /**

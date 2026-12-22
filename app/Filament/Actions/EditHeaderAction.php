@@ -106,7 +106,8 @@ class EditHeaderAction extends EditAction
                     'Note: keyword order' .
                     (!is_null($p->rebrickable_part) ? ' and external site keywords' : '') .
                     ' will not be preserved' .
-                    ($p->isLinkedColourCombination() ? '. ' . PartKeyword::COLOUR_COMBINATION . ' is added automatically.' : '')
+                    ($p->isLinkedColourCombination() ? '. ' . PartKeyword::COLOUR_COMBINATION . ' is added automatically.' : '') .
+                    ($p->rebrickableSetKeywords()->isNotEmpty() ? '. Set and CMF keywords come from Rebrickable, so they are not shown and any typed here are discarded.' : '')
                 )
                 ->extraAttributes(['class' => 'font-mono'])
                 ->nullable()

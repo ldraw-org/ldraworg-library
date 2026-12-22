@@ -257,3 +257,105 @@ it('marks an official colour combination only when official parts may be updated
         ->and($unofficial->fresh()->description)->toBe('Hair with Red Cap')
         ->and($unofficial->fresh()->has_minor_edit)->toBeFalse();
 });
+
+/**
+ * @param array<int, int|string> $numbers
+ * @return array<int, array{number: string, year: int, pieces: int}>
+ */
+function firstSets(array $numbers): array
+{
+    return array_map(fn (int|string $number): array => ['number' => (string) $number, 'year' => 1990, 'pieces' => 100 - (int) $number], $numbers);
+}
+
+function patternInSets(array $numbers, bool $official = false, array $attributes = []): Part
+{
+    $rb = RebrickablePart::create(['number' => '3001pr0001', 'name' => 'Print', 'ldraw' => ['3001p01'], 'first_sets' => firstSets($numbers)]);
+    $part = relinkPart('3001p01', $rb, $official);
+    $part->update(['is_pattern' => true, 'description' => 'Brick with Logo Pattern', ...$attributes]);
+
+    return $part;
+}
+
+function setKeywordsOf(Part $part): array
+{
+    return array_values(array_filter(keywordsOf($part), fn (string $keyword): bool => str_starts_with($keyword, 'Set ')));
+}
+
+it('replaces set and CMF keywords with the sets Rebrickable lists', function () {
+    $part = patternInSets([11, 12]);
+    $part->setKeywords(['set 11', 'Set 900', 'CMF Series 4', 'Logo']);
+    $relinker = app(RelinkRebrickableParts::class);
+
+    expect($relinker->handle([]))->toBe(1)
+        ->and(keywordsOf($part))->toBe(['Logo', 'Rebrickable 3001pr0001', 'Set 11', 'Set 12'])
+        ->and($part->fresh()->header)->toContain('Set 12')
+        ->and($relinker->handle([]))->toBe(0);
+
+    $part->rebrickable_part->update(['first_sets' => firstSets([12])]);
+    $relinker->handle([]);
+
+    expect(setKeywordsOf($part))->toBe(['Set 12']);
+});
+
+it('keeps set and CMF keywords while Rebrickable lists no sets', function () {
+    $part = patternInSets([]);
+    $part->setKeywords(['CMF', 'Set 900']);
+
+    app(RelinkRebrickableParts::class)->handle($part->rebrickable_parts->modelKeys());
+
+    expect(keywordsOf($part))->toBe(['CMF', 'Rebrickable 3001pr0001', 'Set 900']);
+});
+
+it('takes the ten earliest sets of every Rebrickable part tied to a pattern', function () {
+    $part = patternInSets([11, 13, ...range(15, 22)]);
+    $second = RebrickablePart::create(['number' => '3001pr0002', 'name' => 'Print', 'ldraw' => ['3001p01'], 'first_sets' => firstSets([11, 12])]);
+    $part->rebrickable_parts()->attach($second->id, ['is_manual' => false]);
+
+    expect($part->fresh()->rebrickableSetKeywords()->all())
+        ->toBe(['Set 11', 'Set 12', 'Set 13', 'Set 15', 'Set 16', 'Set 17', 'Set 18', 'Set 19', 'Set 20', 'Set 21']);
+});
+
+it('adds set keywords to an official part only when it is already a minor edit', function (bool $hasMinorEdit, array $expected) {
+    $part = patternInSets([11], official: true, attributes: ['has_minor_edit' => $hasMinorEdit]);
+    $part->setKeywords(['Rebrickable 3001pr0001']);
+
+    app(RelinkRebrickableParts::class)->handle([]);
+
+    expect(setKeywordsOf($part))->toBe($expected)
+        ->and($part->fresh()->has_minor_edit)->toBe($hasMinorEdit);
+})->with([
+    'minor edit' => [true, ['Set 11']],
+    'unchanged' => [false, []],
+]);
+
+it('adds no set keywords to parts that belong to no particular set', function (array $attributes, array $keywords) {
+    $part = patternInSets([11], attributes: $attributes);
+    $part->setKeywords($keywords);
+
+    app(RelinkRebrickableParts::class)->handle($part->rebrickable_parts->modelKeys());
+
+    expect(setKeywordsOf($part))->toBe([]);
+})->with([
+    'not a pattern' => [['is_pattern' => false], []],
+    'shortcut' => [['type' => PartType::Shortcut], []],
+    'colour combination' => [[], ['Colour Combination']],
+]);
+
+it('adds the sets of the sheet to a sticker', function () {
+    $sheet = RebrickablePart::create(['number' => '191905', 'name' => 'Sheet', 'rb_part_category_id' => 58, 'first_sets' => firstSets([11])]);
+    $sticker = relinkPart('191905a', $sheet, official: false, category: PartCategory::Sticker);
+
+    app(RelinkRebrickableParts::class)->handle([]);
+
+    expect(setKeywordsOf($sticker))->toBe(['Set 11']);
+});
+
+it('ignores the sets of a plain Rebrickable part shared by several patterns', function () {
+    $door = RebrickablePart::create(['number' => '801', 'name' => 'Door', 'ldraw' => ['801ap01', '801ap02'], 'first_sets' => firstSets([11])]);
+    $part = relinkPart('801ap01', $door, official: false);
+    $part->update(['is_pattern' => true]);
+
+    app(RelinkRebrickableParts::class)->handle([$door->id]);
+
+    expect(setKeywordsOf($part))->toBe([]);
+});

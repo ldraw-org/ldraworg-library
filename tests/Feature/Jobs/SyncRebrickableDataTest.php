@@ -54,6 +54,7 @@ beforeEach(function () {
         'description' => 'Brick 2 x 4 with Print',
         'type' => PartType::Part,
         'category' => PartCategory::Brick,
+        'is_pattern' => true,
     ]);
 });
 
@@ -70,7 +71,7 @@ it('downloads the CSVs and resyncs parts, links, inventories and set details', f
     $this->part->refresh();
     expect($print->only(['ldraw', 'bricklink', 'print_of']))->toBe(['ldraw' => ['3001p01'], 'bricklink' => ['3001pb01'], 'print_of' => '3001'])
         ->and($this->part->rebrickable_part_id)->toBe($print->id)
-        ->and($this->part->keywords->pluck('keyword')->sort()->values()->all())->toBe(['Bricklink 3001pb01', 'Rebrickable 3001pr0001'])
+        ->and($this->part->keywords->pluck('keyword')->sort()->values()->all())->toBe(['Bricklink 3001pb01', 'Rebrickable 3001pr0001', 'Set 6000'])
         ->and($this->set->fresh()->name)->toBe('New Name')
         ->and($this->set->rebrickable_parts()->get()->map(fn (RebrickablePart $p) => [$p->number, $p->pivot->quantity, $p->pivot->ldraw_colour_id])->all())
         ->toBe([['3001pr0001', 2, 4]]);

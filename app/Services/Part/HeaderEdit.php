@@ -114,7 +114,7 @@ class HeaderEdit
             ->merge($managed)
             ->when($part->isLinkedColourCombination(), fn (Collection $kws): Collection => $kws->push(PartKeyword::COLOUR_COMBINATION))
             ->unique()
-            ->values();
+            ->pipe(fn (Collection $kws): Collection => $part->withRebrickableSets($kws));
     }
 
     /**
@@ -176,7 +176,8 @@ class HeaderEdit
     private static function isManagedKeyword(Part $part, string $keyword): bool
     {
         return (!is_null($part->rebrickable_part) && ExternalSite::isSiteKeyword($keyword))
-            || (PartKeyword::isColourCombination($keyword) && $part->isLinkedColourCombination());
+            || (PartKeyword::isColourCombination($keyword) && $part->isLinkedColourCombination())
+            || (PartKeyword::isSetOrCmf($keyword) && $part->rebrickableSetKeywords()->isNotEmpty());
     }
 
     /**

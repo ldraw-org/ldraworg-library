@@ -60,6 +60,9 @@ class Part extends Model implements HasMedia
     use HasFactory;
     use HasCheckMessages;
 
+    /** The most set keywords a part gets from Rebrickable. More say little and crowd the header. */
+    public const int MAX_SET_KEYWORDS = 10;
+
     /**
     * @return array{
     *     'type': 'App\\Enums\\PartType',
@@ -709,6 +712,59 @@ class Part extends Model implements HasMedia
     {
         return $this->rebrickable_parts->isNotEmpty()
             && $this->rebrickable_parts->every(fn (RebrickablePart $rbPart): bool => $rbPart->isColourCombination());
+    }
+
+    /**
+     * Keywords for the first sets Rebrickable lists a pattern or sticker in, earliest first. Empty for other parts
+     * and for shortcuts and colour combinations, which aren't tied to particular sets. When there are any, the
+     * part's set keywords are managed: these replace whatever others it has.
+     *
+     * @return SupportCollection<int, string>
+     */
+    public function rebrickableSetKeywords(): SupportCollection
+    {
+        $isSticker = $this->category?->isSticker() ?? false;
+        $isPrinted = $this->is_pattern && $this->type !== PartType::Shortcut;
+        if ((!$isSticker && !$isPrinted) ||
+            !$this->canSetRebrickablePart() ||
+            $this->isLinkedColourCombination() ||
+            $this->keywords->contains(fn (PartKeyword $kw): bool => PartKeyword::isColourCombination($kw->keyword))
+        ) {
+            return collect();
+        }
+
+        return $this->rebrickable_parts
+            ->toBase()
+            ->filter(fn (RebrickablePart $rbPart): bool => $rbPart->hasSetsOfLinkedParts())
+            ->flatMap(fn (RebrickablePart $rbPart): array => $rbPart->first_sets ?? [])
+            ->sortBy([['year', 'asc'], ['pieces', 'desc'], ['number', 'asc']])
+            ->unique(fn (array $set): string => PartKeyword::withoutSetVariant($set['number']))
+            ->take(self::MAX_SET_KEYWORDS)
+            ->map(fn (array $set): string => "Set {$set['number']}")
+            ->values();
+    }
+
+    /**
+     * The keywords with their set and CMF keywords replaced by the sets from Rebrickable. Unchanged when Rebrickable
+     * lists no sets for the part.
+     *
+     * @param SupportCollection<int, string> $keywords
+     * @return SupportCollection<int, string>
+     */
+    public function withRebrickableSets(SupportCollection $keywords): SupportCollection
+    {
+        $sets = $this->rebrickableSetKeywords();
+        if ($sets->isEmpty()) {
+            return $keywords;
+        }
+
+        // Keywords are stored once whatever their case, so a set already there keeps its spelling
+        $spelling = $keywords->keyBy(fn (string $kw): string => strtolower($kw));
+
+        return $keywords
+            ->reject(fn (string $kw): bool => PartKeyword::isSetOrCmf($kw))
+            ->concat($sets->map(fn (string $kw): string => $spelling->get(strtolower($kw), $kw)))
+            ->values();
     }
 
     public function setKeywords(array|Collection $keywords): void

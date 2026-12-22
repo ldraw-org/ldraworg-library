@@ -197,3 +197,27 @@ it('accepts the edit form without Pattern or a Set keyword only while the hidden
     'moulded in colours' => ['35660pat0001', true],
     'a print' => ['35660pr0001', false],
 ]);
+
+it('hides set and CMF keywords and discards typed ones only when Rebrickable lists sets for the part', function (array $firstSets, string $shown, array $expected) {
+    Queue::fake();
+    Auth::login(User::factory()->create());
+    $rbPart = RebrickablePart::create(['number' => '3001pr0001', 'name' => 'Print', 'ldraw' => ['3001p01'], 'first_sets' => $firstSets]);
+    $part = Part::factory()->unofficial()->withRebrickablePart($rbPart)->create([
+        'filename' => 'parts/3001p01.dat',
+        'type' => PartType::Part,
+        'category' => PartCategory::Brick,
+        'description' => 'Brick with Logo Pattern',
+        'is_pattern' => true,
+    ]);
+    $part->setKeywords(['set 6000', 'CMF', 'Foo']);
+    $part->load('keywords');
+
+    $data = headerEditData($part, []);
+    app(HeaderEdit::class)->storeHeaderData($part, [...$data, 'keywords' => 'Foo, Set 8888, CMF Series 4']);
+
+    expect($data['keywords'])->toBe($shown)
+        ->and($part->fresh()->keywords->pluck('keyword')->sort()->values()->all())->toBe($expected);
+})->with([
+    'sets listed' => [[['number' => '6000', 'year' => 1990, 'pieces' => 5]], 'Foo', ['Foo', 'Set 6000']],
+    'no sets listed' => [[], 'CMF, Foo, Set 6000', ['CMF Series 4', 'Foo', 'Set 8888']],
+]);

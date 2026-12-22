@@ -7,7 +7,7 @@ use App\Models\RebrickablePart;
 
 /**
  * Re-syncs official and unofficial parts after a Rebrickable import: relinks them, updates their external
- * site keywords, marks colour combinations and regenerates their headers. An official part whose keywords or
+ * site keywords, marks colour combinations, updates set keywords and regenerates their headers. An official part whose keywords or
  * description change becomes a minor edit.
  */
 class RelinkRebrickableParts
@@ -29,7 +29,7 @@ class RelinkRebrickableParts
         $count = 0;
 
         Part::canHaveRebrickablePart()
-            ->with('rebrickable_parts')
+            ->with(['rebrickable_parts', 'keywords'])
             ->lazyById(self::CHUNK)
             ->filter(fn (Part $part) => $part->canSetRebrickablePart() && $this->needsSync($part, $changed))
             ->each(function (Part $part) use (&$count) {
@@ -47,6 +47,10 @@ class RelinkRebrickableParts
     {
         // Local sticker sheets are retried in case Rebrickable now lists the real sheet
         if ($part->rebrickable_parts->contains(fn (RebrickablePart $rbPart): bool => isset($changed[$rbPart->id]) || $rbPart->is_local)) {
+            return true;
+        }
+
+        if ($this->rebrickableSync->needsSetKeywordUpdate($part)) {
             return true;
         }
 

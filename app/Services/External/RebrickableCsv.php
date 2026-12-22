@@ -58,6 +58,27 @@ class RebrickableCsv
     }
 
     /**
+     * The id of the newest inventory of each set and minifig, keyed by its number.
+     *
+     * @return array<string, string>
+     * @throws FileNotFoundException
+     */
+    public function latestInventories(): array
+    {
+        $latest = [];
+        $versions = [];
+        foreach ($this->rows(RebrickableCsvFile::Inventories) as $row) {
+            $version = (int) $row['version'];
+            if ($version > ($versions[$row['set_num']] ?? 0)) {
+                $versions[$row['set_num']] = $version;
+                $latest[$row['set_num']] = $row['id'];
+            }
+        }
+
+        return $latest;
+    }
+
+    /**
      * The inventory_parts rows of the given inventories, keyed by inventory id. The file is sorted by
      * inventory id, so each inventory is found by a binary search instead of reading the whole file.
      * A gzipped file can't seek, so it is read through instead.
