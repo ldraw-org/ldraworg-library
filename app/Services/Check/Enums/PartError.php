@@ -168,7 +168,7 @@ enum PartError: string implements CheckItem, HasLabel
             self::FlexSectionNotPart => 'Flexible Section parts must be of type Part',
             self::LicenseNotLibraryApproved => 'LICENSE line does not specify an approved license',
             self::CategoryInvalid => 'Category is not valid',
-            self::NoSetKeywordForPattern => 'Pattern parts and sticker shortcuts must have a "Set <setnumber>", "CMF", or "Build-A-Minifigure" keyword',
+            self::NoSetKeywordForPattern => 'Pattern parts and sticker shortcuts must have a "Set <setnumber>", "CMF", "Build-A-Minifigure", or "Colour Combination" keyword',
             self::DecimalPrecision => 'Decimal precision exceeds 5 significant places',
             self::TrailingZeros => 'Numbers cannot have trailing zeros (except one zero immediately after a decimal point)',
             self::LeadingZeros => 'Numbers cannot have leading zeros (except one zero immediately before a decimal point)',

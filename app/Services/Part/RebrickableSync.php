@@ -3,6 +3,7 @@
 namespace App\Services\Part;
 
 use App\Models\Part\Part;
+use App\Models\Part\PartKeyword;
 use App\Models\RebrickablePart;
 use App\Services\RebrickablePart\StickerSheetFinder;
 use App\Services\RebrickablePart\Writer as RebrickablePartWriter;
@@ -15,6 +16,9 @@ use Illuminate\Support\Collection;
  * added by hand to it is dropped, or becomes a download link when the mapping names the part. The preferred
  * Rebrickable part, used for the keywords, is chosen automatically unless an admin picked one that is
  * still linked.
+ *
+ * A part linked only to colour combinations is not a pattern, so it gets the Colour Combination keyword and
+ * loses the "Pattern" ending its description.
  */
 class RebrickableSync
 {
@@ -35,6 +39,9 @@ class RebrickableSync
         $this->applyLinks($part, $this->linksFromDownloads($part, $found), $this->pool($part, $found));
 
         $part->setExternalSiteKeywords($updateOfficial);
+        if ($part->isUnofficial() || $updateOfficial) {
+            $this->markColourCombination($part);
+        }
         $this->generateHeader->updatePartHeader($part);
     }
 
@@ -49,6 +56,16 @@ class RebrickableSync
 
         return $links->all() != $this->currentLinks($part)->all()
             || $this->preferredId($part, $links, $this->pool($part, $found)) !== $part->rebrickable_part_id;
+    }
+
+    /**
+     * Whether the part is linked only to colour combinations but its header doesn't say so yet.
+     */
+    public function needsColourCombinationMark(Part $part): bool
+    {
+        return $part->isLinkedColourCombination()
+            && (!$this->hasColourCombinationKeyword($part)
+                || $this->withoutPatternEnding($part->description) !== $part->description);
     }
 
     /**
@@ -94,7 +111,42 @@ class RebrickableSync
         $this->applyLinks($part, $this->withoutLocalSheets($links, $pool), $pool);
 
         $part->setExternalSiteKeywords(updateOfficial: true);
+        $this->markColourCombination($part);
         $this->generateHeader->updatePartHeader($part);
+    }
+
+    /**
+     * An official part that changes becomes a minor edit. The mark is never taken off again, as the original
+     * description can't be restored.
+     */
+    protected function markColourCombination(Part $part): void
+    {
+        if (!$this->needsColourCombinationMark($part)) {
+            return;
+        }
+
+        if (!$this->hasColourCombinationKeyword($part)) {
+            $part->setKeywords([...$part->keywords->pluck('keyword')->all(), PartKeyword::COLOUR_COMBINATION]);
+            $part->load('keywords');
+        }
+
+        $part->description = $this->withoutPatternEnding($part->description);
+        if ($part->isOfficial()) {
+            $part->has_minor_edit = true;
+        }
+    }
+
+    protected function hasColourCombinationKeyword(Part $part): bool
+    {
+        return $part->keywords->contains(fn (PartKeyword $keyword): bool => PartKeyword::isColourCombination($keyword->keyword));
+    }
+
+    /**
+     * Keeps a note in parentheses after the word, as the PatternPartDescription check allows one there.
+     */
+    protected function withoutPatternEnding(string $description): string
+    {
+        return preg_replace('~\h+Pattern(?=(?:\h+\(.*\))?$)~ui', '', $description);
     }
 
     /**

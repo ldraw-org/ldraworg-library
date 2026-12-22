@@ -5,6 +5,7 @@ namespace App\Rules;
 use Illuminate\Translation\PotentiallyTranslatedString;
 use App\Enums\PartCategory;
 use App\Enums\PartType;
+use App\Models\Part\Part;
 use App\Services\Check\PartChecker;
 use App\Services\Check\PartChecks\PatternHasSetKeyword;
 use App\Services\Parser\ParsedPartCollection;
@@ -25,6 +26,10 @@ class PatternHasSet implements DataAwareRule, ValidationRule
 
     protected $data = [];
 
+    public function __construct(protected Part $part)
+    {
+    }
+
     public function setData(array $data): static
     {
         $this->data = $data;
@@ -42,7 +47,7 @@ class PatternHasSet implements DataAwareRule, ValidationRule
             $name = str_replace(['parts/','p/'], '', Arr::get($this->data, 'mountedActions.0.data.filename', ''));
             $type = PartType::tryFrom(Arr::get($this->data, 'mountedActions.0.data.type', ''))?->ldrawString(true) ?? '';
             $category = PartCategory::tryFrom(Arr::get($this->data, 'mountedActions.0.data.category', ''))?->ldrawString() ?? '';
-            $keywords = HeaderEdit::parseKeywordInput($value)->implode(', ');
+            $keywords = HeaderEdit::withManagedKeywords($this->part, HeaderEdit::parseKeywordInput($value))->implode(', ');
             $text = "0 Test\n" .
                 "0 Name: {$name}\n" .
                 "{$type}\n" .

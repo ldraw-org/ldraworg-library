@@ -75,7 +75,6 @@ class Part extends Model implements HasMedia
     *     'marked_for_release': 'boolean',
     *     'is_pattern': 'boolean',
     *     'is_composite': 'boolean',
-    *     'is_dual_mould': 'boolean',
     *     'ready_for_admin': 'boolean',
     *     'rebrickable': 'Illuminate\Database\Eloquent\Casts\AsArrayObject',
     *     'rebrickable_part_preferred_manual': 'boolean',
@@ -100,7 +99,6 @@ class Part extends Model implements HasMedia
             'marked_for_release' => 'boolean',
             'is_pattern' => 'boolean',
             'is_composite' => 'boolean',
-            'is_dual_mould' => 'boolean',
             'ready_for_admin' => 'boolean',
             'rebrickable' => AsArrayObject::class,
             'rebrickable_part_preferred_manual' => 'boolean',
@@ -701,6 +699,16 @@ class Part extends Model implements HasMedia
                 $p->saveQuietly();
             });
         }
+    }
+
+    /**
+     * Whether every Rebrickable part tied to this one has moulded in colours and no print. The Rebrickable sync
+     * then manages the Colour Combination keyword.
+     */
+    public function isLinkedColourCombination(): bool
+    {
+        return $this->rebrickable_parts->isNotEmpty()
+            && $this->rebrickable_parts->every(fn (RebrickablePart $rbPart): bool => $rbPart->isColourCombination());
     }
 
     public function setKeywords(array|Collection $keywords): void

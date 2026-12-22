@@ -276,6 +276,7 @@ describe('part check', function () {
         'has cmf' => ["0 Brick Test\n0 Name: 3001p01.dat\n0 !LDRAW_ORG Unofficial_Part\n0 !KEYWORDS cmf", true],
         'has cmf with series' => ["0 Brick Test\n0 Name: 3001p01.dat\n0 !LDRAW_ORG Unofficial_Part\n0 !KEYWORDS CMF Series 4", true],
         'has bam' => ["0 Brick Test\n0 Name: 3001p01.dat\n0 !LDRAW_ORG Unofficial_Part\n0 !KEYWORDS Build-A-Minifigure", true],
+        'colour combination' => ["0 Brick Test\n0 Name: 3001p01.dat\n0 !LDRAW_ORG Unofficial_Part\n0 !KEYWORDS Colour Combination", true],
         'keyword missing' => ["0 Brick Test\n0 Name: 3001p01.dat\n0 !LDRAW_ORG Unofficial_Part\n0 !KEYWORDS Billund, LEGO House", PartError::NoSetKeywordForPattern],
         'no keywords' => ["0 Brick Test\n0 Name: 3001p01.dat\n0 !LDRAW_ORG Unofficial_Part", PartError::NoSetKeywordForPattern],
         'not a pattern' => ["0 Brick Test\n0 Name: 3001.dat\n0 !LDRAW_ORG Unofficial_Part\n0 !KEYWORDS Billund, LEGO House", true],

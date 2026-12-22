@@ -9,6 +9,7 @@ use App\Enums\PartType;
 use App\Enums\PartTypeQualifier;
 use App\Filament\Forms\Components\PreviewSelect;
 use App\Models\Part\Part;
+use App\Models\Part\PartKeyword;
 use App\Rules\HistoryEditIsValid;
 use App\Rules\PatternHasSet;
 use App\Services\Check\PartChecker;
@@ -60,7 +61,7 @@ class EditHeaderAction extends EditAction
                             'name' => "0 Name: {$p->metaName}",
                             'type' => PartType::tryFrom($get('type'))?->ldrawString(true),
                             'category' => PartCategory::tryFrom($get('category') ?? '')?->ldrawString(),
-                            'keywords' => '0 !KEYWORDS ' . HeaderEdit::parseKeywordInput($get('keywords'))->implode(', ')
+                            'keywords' => '0 !KEYWORDS ' . HeaderEdit::withManagedKeywords($p, HeaderEdit::parseKeywordInput($get('keywords')))->implode(', ')
                         ];
                         $check_part = new ParsedPartCollection(implode("\n", $check_part));
                         $errors = app(PartChecker::class)->runSingle(LibraryApprovedDescription::class, $check_part);
@@ -104,7 +105,8 @@ class EditHeaderAction extends EditAction
                     fn (Part $p) =>
                     'Note: keyword order' .
                     (!is_null($p->rebrickable_part) ? ' and external site keywords' : '') .
-                    ' will not be preserved'
+                    ' will not be preserved' .
+                    ($p->isLinkedColourCombination() ? '. ' . PartKeyword::COLOUR_COMBINATION . ' is added automatically.' : '')
                 )
                 ->extraAttributes(['class' => 'font-mono'])
                 ->nullable()
@@ -113,7 +115,7 @@ class EditHeaderAction extends EditAction
                 ->hidden(fn (Part $p) => !$p->type->inPartsFolder())
                 ->disabled(fn (Part $p) => !$p->type->inPartsFolder())
                 ->rules([
-                    new PatternHasSet(),
+                    fn (Part $p): PatternHasSet => new PatternHasSet($p),
                 ]),
             TextInput::make('cmdline')
                 ->nullable()

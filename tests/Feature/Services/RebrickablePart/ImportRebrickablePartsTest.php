@@ -1,6 +1,10 @@
 <?php
 
+use App\Enums\PartCategory;
+use App\Enums\PartType;
+use App\Models\Part\Part;
 use App\Models\RebrickablePart;
+use App\Services\Part\RelinkRebrickableParts;
 use App\Services\RebrickablePart\ImportRebrickableParts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -48,7 +52,7 @@ it('creates every part with its mappings, print_of and element', function () {
     $brick = RebrickablePart::firstWhere('number', '3001');
     $print = RebrickablePart::firstWhere('number', '3001pr0001');
 
-    expect($result)->toMatchArray(['created' => 3, 'updated' => 0, 'retired_stickers' => 0, 'external_ids_changed' => []])
+    expect($result)->toMatchArray(['created' => 3, 'updated' => 0, 'retired_stickers' => 0, 'unmapped' => 0, 'external_ids_changed' => []])
         ->and($brick->only(['name', 'rb_part_category_id', 'url', 'bricklink', 'brickowl', 'lego', 'ldraw', 'brickset', 'element', 'print_of', 'is_local']))
         ->toBe([
             'name' => 'Brick 2 x 4',
@@ -141,3 +145,24 @@ it('keeps sticker sheets Rebrickable dropped as local sheets and leaves other dr
         ->and($droppedPart->fresh()->is_local)->toBeFalse()
         ->and($localSheet->fresh()->is_local)->toBeTrue();
 });
+
+it('clears the LDraw numbers of a dropped part so only its replacement or a needed link stays', function (string $ldrawNumber, bool $manual, array $expected) {
+    $dropped = RebrickablePart::create(['number' => '3001pr9999', 'name' => 'Old Print', 'ldraw' => $manual ? [] : [$ldrawNumber]]);
+    $part = Part::factory()->official()->withRebrickablePart($dropped, $manual)->createQuietly([
+        'filename' => "parts/{$ldrawNumber}.dat",
+        'description' => 'Brick with Logo Pattern',
+        'type' => PartType::Part,
+        'category' => PartCategory::Brick,
+    ]);
+
+    $result = app(ImportRebrickableParts::class)->handle();
+    app(RelinkRebrickableParts::class)->handle($result['external_ids_changed']);
+
+    expect($result['unmapped'])->toBe($manual ? 0 : 1)
+        ->and($dropped->fresh()->ldraw)->toBe([])
+        ->and($part->fresh()->rebrickable_parts->pluck('number')->sort()->values()->all())->toBe($expected);
+})->with([
+    'replaced by a current number' => ['3001p01', false, ['3001pr0001']],
+    'without a replacement' => ['3001p99', false, ['3001pr9999']],
+    'linked by hand beside a current number' => ['3001p01', true, ['3001pr0001', '3001pr9999']],
+]);

@@ -4,6 +4,7 @@ use App\Enums\PartCategory;
 use App\Enums\PartType;
 use App\Models\Part\Part;
 use App\Models\RebrickablePart;
+use App\Services\Part\RebrickableSync;
 use App\Services\Part\RelinkRebrickableParts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -202,4 +203,57 @@ it('keeps a sticker sheet added by hand when only a local placeholder matches', 
 
     expect(linkIds($sticker))->toBe(['191907' => true])
         ->and($sticker->fresh()->rebrickable_part_id)->toBe($sheet->id);
+});
+
+it('marks a part linked only to moulded in colours as a colour combination', function (string $description, string $expected) {
+    $rb = RebrickablePart::create(['number' => '35660pat0001', 'name' => 'Cap', 'ldraw' => ['35660p01']]);
+    $part = relinkPart('35660p01', $rb);
+    $part->update(['description' => $description]);
+    $part->setKeywords(['Set 41100']);
+    $relinker = app(RelinkRebrickableParts::class);
+
+    expect($relinker->handle([]))->toBe(1);
+
+    $part->refresh();
+    expect($part->description)->toBe($expected)
+        ->and(keywordsOf($part))->toBe(['Colour Combination', 'Rebrickable 35660pat0001', 'Set 41100'])
+        ->and($part->has_minor_edit)->toBeTrue()
+        ->and($part->header)->toStartWith("0 {$expected}\n")->toContain('Colour Combination')
+        ->and($relinker->handle([]))->toBe(0);
+})->with([
+    'ending in Pattern' => ['Hair with Red Cap Pattern', 'Hair with Red Cap'],
+    'with a note after Pattern' => ['Hair with Red Cap Pattern (Needs Work)', 'Hair with Red Cap (Needs Work)'],
+    'without Pattern' => ['Hair with Red Cap', 'Hair with Red Cap'],
+    'with Pattern elsewhere' => ['Hair Pattern Cap', 'Hair Pattern Cap'],
+]);
+
+it('leaves a part with any other Rebrickable link a pattern', function (array $numbers) {
+    $rbParts = collect($numbers)->map(fn (string $number) => RebrickablePart::create(['number' => $number, 'name' => $number, 'ldraw' => ['25128p02']]));
+    $part = relinkPart('25128p02', $rbParts->first());
+    $part->update(['description' => 'Baby Body with Elephant Pattern']);
+
+    app(RelinkRebrickableParts::class)->handle($rbParts->pluck('id')->all());
+
+    expect($part->fresh()->description)->toBe('Baby Body with Elephant Pattern')
+        ->and(keywordsOf($part))->not->toContain('Colour Combination');
+})->with([
+    'a print' => [['25128pr0001']],
+    'a print on moulded in colours' => [['25128pat0001pr0001']],
+    'moulded in colours and a plain part' => [['25128pat0001', '25128']],
+]);
+
+it('marks an official colour combination only when official parts may be updated', function () {
+    $rb = RebrickablePart::create(['number' => '35660pat0001', 'name' => 'Cap', 'ldraw' => ['35660p01']]);
+    $official = relinkPart('35660p01', $rb);
+    $official->update(['description' => 'Hair with Red Cap Pattern']);
+    $unofficial = relinkPart('35660p01', $rb, official: false);
+    $unofficial->update(['description' => 'Hair with Red Cap Pattern']);
+    $sync = app(RebrickableSync::class);
+
+    $sync->syncRebrickablePart($official->fresh());
+    $sync->syncRebrickablePart($unofficial->fresh());
+
+    expect($official->fresh()->description)->toBe('Hair with Red Cap Pattern')
+        ->and($unofficial->fresh()->description)->toBe('Hair with Red Cap')
+        ->and($unofficial->fresh()->has_minor_edit)->toBeFalse();
 });

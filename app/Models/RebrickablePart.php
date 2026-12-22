@@ -44,6 +44,15 @@ class RebrickablePart extends Model
     }
 
     /**
+     * Whether the part's colours are moulded in (dual moulded or marbled) with nothing printed on it. Rebrickable
+     * ends these numbers in patNNNN; a print on such a part adds prNNNN after it.
+     */
+    public function isColourCombination(): bool
+    {
+        return !$this->is_local && preg_match('/pat\d+$/', $this->number) === 1;
+    }
+
+    /**
      * Every LDraw part tied to this part. parts() holds only those preferring it.
      */
     public function linked_parts(): BelongsToMany

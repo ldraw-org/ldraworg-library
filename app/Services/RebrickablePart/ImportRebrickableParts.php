@@ -43,7 +43,8 @@ class ImportRebrickableParts
     }
 
     /**
-     * @return array{created: int, updated: int, retired_stickers: int, external_ids_changed: array<int, int>}
+     * @return array{created: int, updated: int, retired_stickers: int, unmapped: int, external_ids_changed: array<int, int>}
+     *     unmapped counts the dropped parts whose LDraw numbers were cleared
      *     external_ids_changed holds the ids of existing parts whose external site ids changed
      */
     public function handle(): array
@@ -52,7 +53,7 @@ class ImportRebrickableParts
         $printOf = $this->printOf();
         $elements = $this->elements();
 
-        $result = ['created' => 0, 'updated' => 0, 'retired_stickers' => 0, 'external_ids_changed' => []];
+        $result = ['created' => 0, 'updated' => 0, 'retired_stickers' => 0, 'unmapped' => 0, 'external_ids_changed' => []];
         $seen = [];
         $now = now();
 
@@ -99,6 +100,15 @@ class ImportRebrickableParts
             ->reject(fn (int $id, string $number) => isset($seen[$number]));
         $retired->chunk(self::CHUNK)->each(fn (Collection $ids) => RebrickablePart::whereKey($ids->values())->update(['is_local' => true]));
         $result['retired_stickers'] = $retired->count();
+
+        // Other parts Rebrickable no longer lists, often renumbered, lose their LDraw numbers so the relink ties
+        // library parts to the current number. The rows stay, as links added by hand may point at them.
+        $unmapped = RebrickablePart::where('is_local', false)
+            ->whereJsonLength('ldraw', '>', 0)
+            ->pluck('id', 'number')
+            ->reject(fn (int $id, string $number) => isset($seen[$number]));
+        $unmapped->chunk(self::CHUNK)->each(fn (Collection $ids) => RebrickablePart::whereKey($ids->values())->update(['ldraw' => []]));
+        $result['unmapped'] = $unmapped->count();
 
         return $result;
     }

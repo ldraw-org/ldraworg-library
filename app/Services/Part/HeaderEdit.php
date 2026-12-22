@@ -97,6 +97,27 @@ class HeaderEdit
     }
 
     /**
+     * The keywords typed in the edit form plus the ones the Rebrickable sync manages, which the form leaves out
+     *
+     * @param  Collection<int, string>  $keywords
+     * @return Collection<int, string>
+     */
+    public static function withManagedKeywords(Part $part, Collection $keywords): Collection
+    {
+        $managed = $part->keywords
+            ->toBase()
+            ->pluck('keyword')
+            ->filter(fn (string $kw): bool => self::isManagedKeyword($part, $kw));
+
+        return $keywords
+            ->reject(fn (string $kw): bool => self::isManagedKeyword($part, $kw))
+            ->merge($managed)
+            ->when($part->isLinkedColourCombination(), fn (Collection $kws): Collection => $kws->push(PartKeyword::COLOUR_COMBINATION))
+            ->unique()
+            ->values();
+    }
+
+    /**
      * Build the !HISTORY lines for the history rows of the edit form
      *
      * @param  iterable<array{created_at?: mixed, user_id?: mixed, comment?: ?string}>  $rows
@@ -142,17 +163,20 @@ class HeaderEdit
     }
 
     /**
-     * Get the part's keywords as a sorted list, without external site keywords if they are managed by the sync
+     * Get the part's keywords as a sorted list, without those managed by the Rebrickable sync
      */
     private function getPartKeywords(Part $part): string
     {
         return $part->keywords
-            ->when(
-                !is_null($part->rebrickable_part),
-                fn ($kws) => $kws->reject(fn (PartKeyword $kw) => ExternalSite::isSiteKeyword($kw->keyword))
-            )
+            ->reject(fn (PartKeyword $kw): bool => self::isManagedKeyword($part, $kw->keyword))
             ->sortBy('keyword')
             ->implode('keyword', ', ');
+    }
+
+    private static function isManagedKeyword(Part $part, string $keyword): bool
+    {
+        return (!is_null($part->rebrickable_part) && ExternalSite::isSiteKeyword($keyword))
+            || (PartKeyword::isColourCombination($keyword) && $part->isLinkedColourCombination());
     }
 
     /**
@@ -273,18 +297,7 @@ class HeaderEdit
     {
         $changes = ['old' => [], 'new' => []];
 
-        $new_kws = self::parseKeywordInput($data['keywords'] ?? null);
-
-        if (!is_null($part->rebrickable_part)) {
-            $external_kws = $part->keywords
-                ->filter(fn (PartKeyword $kw) => ExternalSite::isSiteKeyword($kw->keyword))
-                ->pluck('keyword');
-            $new_kws = $new_kws
-                ->reject(fn (string $kw) => ExternalSite::isSiteKeyword($kw))
-                ->merge($external_kws)
-                ->unique()
-                ->values();
-        }
+        $new_kws = self::withManagedKeywords($part, self::parseKeywordInput($data['keywords'] ?? null));
 
         $partKeywords = collect($part->keywords->pluck('keyword')->all());
         if ($partKeywords->diff($new_kws)->isNotEmpty() || $new_kws->diff($partKeywords)->isNotEmpty()) {

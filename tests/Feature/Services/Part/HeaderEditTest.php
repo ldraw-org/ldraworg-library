@@ -2,10 +2,12 @@
 
 use App\Enums\PartCategory;
 use App\Enums\PartType;
+use App\Enums\Permission;
 use App\Enums\PreviewRotation;
 use App\Jobs\GeneratePartImage;
 use App\Jobs\UpdateRebrickable;
 use App\Jobs\UpdateZip;
+use App\Livewire\Part\Show;
 use App\Models\Part\Part;
 use App\Models\Part\PartEvent;
 use App\Models\Part\PartHistory;
@@ -16,6 +18,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Queue;
+use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
@@ -133,3 +136,64 @@ it('rolls back the whole edit and queues no jobs when saving fails', function ()
     Queue::assertNotPushed(UpdateRebrickable::class);
     Queue::assertNotPushed(UpdateZip::class);
 });
+
+/**
+ * An unofficial part tied only to a Rebrickable part with moulded in colours, or to a print when $number says so.
+ */
+function colourCombinationPart(string $number = '35660pat0001'): Part
+{
+    $rbPart = RebrickablePart::create(['number' => $number, 'name' => 'Cap', 'ldraw' => ['35660p01']]);
+    $part = Part::factory()->unofficial()->withRebrickablePart($rbPart)->create([
+        'filename' => 'parts/35660p01.dat',
+        'type' => PartType::Part,
+        'category' => PartCategory::Minifig,
+        'description' => 'Minifig Hair with Red Cap',
+    ]);
+    $part->setKeywords(['Colour Combination', 'Foo']);
+
+    return $part->load('keywords', 'rebrickable_parts');
+}
+
+it('hides the Colour Combination keyword and keeps it when Rebrickable ties the part only to moulded in colours', function (string $typed) {
+    Queue::fake();
+    Auth::login(User::factory()->create());
+    $part = colourCombinationPart();
+
+    $data = headerEditData($part, []);
+    app(HeaderEdit::class)->storeHeaderData($part, [...$data, 'keywords' => $typed]);
+
+    expect($data['keywords'])->toBe('Foo')
+        ->and($part->fresh()->keywords->pluck('keyword')->sort()->values()->all())->toBe(['Bar', 'Colour Combination']);
+})->with([
+    'not typed' => 'Bar',
+    'typed anyway' => 'Bar, colour combination',
+]);
+
+it('leaves the Colour Combination keyword to the editor without such a tie', function () {
+    Queue::fake();
+    Auth::login(User::factory()->create());
+    $part = colourCombinationPart('35660pr0001');
+
+    $data = headerEditData($part, []);
+    app(HeaderEdit::class)->storeHeaderData($part, [...$data, 'keywords' => 'Set 1001']);
+
+    expect($data['keywords'])->toBe('Colour Combination, Foo')
+        ->and($part->fresh()->keywords->pluck('keyword')->all())->toBe(['Set 1001']);
+});
+
+it('accepts the edit form without Pattern or a Set keyword only while the hidden keyword applies', function (string $number, bool $valid) {
+    Queue::fake();
+    $editor = User::factory()->create(['ca_confirm' => true]);
+    $editor->givePermissionTo(Permission::PartEditHeader->value);
+    $this->actingAs($editor);
+    $part = colourCombinationPart($number);
+
+    $form = Livewire::test(Show::class, ['part' => $part])
+        ->callAction('editHeader', ['description' => 'Minifig Hair with Blue Cap', 'keywords' => 'Foo']);
+
+    $valid ? $form->assertHasNoFormErrors() : $form->assertHasFormErrors(['description', 'keywords']);
+    expect($part->fresh()->description)->toBe($valid ? 'Minifig Hair with Blue Cap' : 'Minifig Hair with Red Cap');
+})->with([
+    'moulded in colours' => ['35660pat0001', true],
+    'a print' => ['35660pr0001', false],
+]);

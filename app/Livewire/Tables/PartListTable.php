@@ -323,7 +323,6 @@ class PartListTable extends BasicTable
                 ]),
             BooleanConstraint::make('is_pattern'),
             BooleanConstraint::make('is_composite'),
-            BooleanConstraint::make('is_dual_mould'),
             Constraint::make('is_fix')
                 ->label('Is Fix')
                 ->icon(LibraryIcon::BooleanConstraint->value)

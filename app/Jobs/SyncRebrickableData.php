@@ -92,6 +92,7 @@ class SyncRebrickableData implements ShouldQueue, ShouldBeUnique
             'parts_created' => $partResult['created'],
             'parts_updated' => $partResult['updated'],
             'stickers_retired' => $partResult['retired_stickers'],
+            'dropped_parts_unmapped' => $partResult['unmapped'],
             'parts_relinked' => $relinked,
             'empty_local_sheets_deleted' => $sheetsDeleted,
             'sets_added' => $setResult['added_sets'],

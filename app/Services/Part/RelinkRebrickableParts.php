@@ -7,7 +7,8 @@ use App\Models\RebrickablePart;
 
 /**
  * Re-syncs official and unofficial parts after a Rebrickable import: relinks them, updates their external
- * site keywords and regenerates their headers. An official part whose keywords change becomes a minor edit.
+ * site keywords, marks colour combinations and regenerates their headers. An official part whose keywords or
+ * description change becomes a minor edit.
  */
 class RelinkRebrickableParts
 {
@@ -54,6 +55,7 @@ class RelinkRebrickableParts
             return false;
         }
 
-        return $this->rebrickableSync->linksWouldChange($part, $this->rebrickableSync->findInDownloads($part));
+        return $this->rebrickableSync->needsColourCombinationMark($part)
+            || $this->rebrickableSync->linksWouldChange($part, $this->rebrickableSync->findInDownloads($part));
     }
 }

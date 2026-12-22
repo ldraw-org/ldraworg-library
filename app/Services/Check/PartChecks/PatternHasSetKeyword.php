@@ -3,6 +3,7 @@
 namespace App\Services\Check\PartChecks;
 
 use App\Enums\PartCategory;
+use App\Models\Part\PartKeyword;
 use App\Services\Check\BaseCheck;
 use App\Services\Check\Enums\PartError;
 use Illuminate\Support\Str;
@@ -17,7 +18,8 @@ class PatternHasSetKeyword extends BaseCheck
 
         $isPattern = $this->part->isPattern();
         $noKeyword = collect($this->part->keywords())
-          ->doesntContain(fn (string $keyword) => Str::of($keyword)->lower()->startsWith(['set ', 'cmf', 'build-a-minifigure']));
+          ->doesntContain(fn (string $keyword) => PartKeyword::isColourCombination($keyword)
+              || Str::of($keyword)->lower()->startsWith(['set ', 'cmf', 'build-a-minifigure']));
         if ($isPattern && $noKeyword) {
             yield $this->error(PartError::NoSetKeywordForPattern);
         }
