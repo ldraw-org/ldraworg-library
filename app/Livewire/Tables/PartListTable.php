@@ -280,6 +280,7 @@ class PartListTable extends BasicTable
                 ->selectable(
                     IsRelatedToOperator::make()
                         ->titleAttribute('keyword')
+                        ->searchable()
                         ->multiple(),
                 )
                 ->icon(LibraryIcon::KeywordsConstraint->value),
