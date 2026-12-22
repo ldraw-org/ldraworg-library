@@ -79,8 +79,12 @@ class LDrawModelMaker
                   $lines[] = $p->get();
               }
           });
-        return $file .= implode("\r\n", $lines) . "\r\n";
-        ;
+        if ($lines !== []) {
+            // The first embedded file must start on its own line
+            $file = preg_replace('~(?:\r\n|\r|\n)?\z~', "\r\n", $file, 1);
+        }
+
+        return $file . implode("\r\n", $lines) . "\r\n";
     }
 
 
