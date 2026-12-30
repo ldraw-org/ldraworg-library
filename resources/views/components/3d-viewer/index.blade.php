@@ -13,9 +13,7 @@
         </div>
         <x-3d-viewer.message />
         @if ($hasButtonBar)
-            <x-3d-viewer.button.reset class="absolute top-3 right-3" action="resetCamera" aria-label="Reset camera" title="Reset camera: turn and zoom back to the start. Keeps the view and options.">
-                <x-library-icon :icon="\App\Enums\LibraryIcon::ViewerHome" class="w-5" color="fill-gray-700" />
-            </x-3d-viewer.button.reset>
+            <x-3d-viewer.button.reset-camera class="absolute top-3 right-3" />
         @endif
         @if ($hasButtonBar && $modelType === 'part')
             <x-3d-viewer.bfc-legend />

@@ -9,7 +9,5 @@
         <legend class="sr-only">Show</legend>
         {{ $options }}
     </fieldset>
-    <x-3d-viewer.button.reset class="ml-auto" action="resetView" aria-label="Reset view" title="Reset view: back to Normal with all options off. Keeps the camera where it is.">
-        <x-library-icon :icon="\App\Enums\LibraryIcon::Refresh" class="w-5" color="fill-gray-700" />
-    </x-3d-viewer.button.reset>
+    <x-3d-viewer.button.reset class="ml-auto" />
 </div>
