@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
- * @property-read object{ldraw_colour_id: ?int, quantity: ?int, is_spare: bool, is_manual: bool} $pivot
+ * @property-read object{ldraw_colour_code: ?int, quantity: ?int, is_spare: bool, is_manual: bool} $pivot
  */
 #[Unguarded]
 class RebrickablePart extends Model
@@ -78,7 +78,7 @@ class RebrickablePart extends Model
     public function sets(): BelongsToMany
     {
         return $this->belongsToMany(Set::class, 'rebrickable_parts_sets', 'rebrickable_part_id', 'set_id')
-                    ->withPivot('ldraw_colour_id', 'quantity', 'is_spare');
+                    ->withPivot('ldraw_colour_code', 'quantity', 'is_spare');
     }
 
     #[Scope]

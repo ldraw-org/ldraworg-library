@@ -180,7 +180,7 @@ class SetPbg
 
     protected function resolveColour(RebrickablePart $part): int
     {
-        $colour = $part->pivot->ldraw_colour_id;
+        $colour = $part->pivot->ldraw_colour_code;
 
         if ($colour !== null) {
             return $colour;

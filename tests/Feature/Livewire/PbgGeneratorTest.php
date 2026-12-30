@@ -29,8 +29,8 @@ beforeEach(function () {
         'type' => PartType::Part,
         'category' => PartCategory::Brick,
     ]);
-    $set->rebrickable_parts()->attach($brick->id, ['ldraw_colour_id' => 4, 'quantity' => 3, 'is_spare' => false]);
-    $set->rebrickable_parts()->attach($brick->id, ['ldraw_colour_id' => 4, 'quantity' => 1, 'is_spare' => true]);
+    $set->rebrickable_parts()->attach($brick->id, ['ldraw_colour_code' => 4, 'quantity' => 3, 'is_spare' => false]);
+    $set->rebrickable_parts()->attach($brick->id, ['ldraw_colour_code' => 4, 'quantity' => 1, 'is_spare' => true]);
 });
 
 it('includes extra parts by default', function () {

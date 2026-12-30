@@ -299,9 +299,9 @@ class ImportSetInventories
         $stored = [];
         DB::table('rebrickable_parts_sets')
             ->whereIn('set_id', $setIds)
-            ->get(['set_id', 'rebrickable_part_id', 'ldraw_colour_id', 'quantity', 'is_spare'])
+            ->get(['set_id', 'rebrickable_part_id', 'ldraw_colour_code', 'quantity', 'is_spare'])
             ->each(function (object $row) use (&$stored) {
-                $key = "{$row->rebrickable_part_id}\t{$row->ldraw_colour_id}\t" . (int) $row->is_spare;
+                $key = "{$row->rebrickable_part_id}\t{$row->ldraw_colour_code}\t" . (int) $row->is_spare;
                 $stored[$row->set_id][$key] = ($stored[$row->set_id][$key] ?? 0) + (int) $row->quantity;
             });
 
@@ -328,7 +328,7 @@ class ImportSetInventories
                 $rows[] = [
                     'set_id' => $setId,
                     'rebrickable_part_id' => (int) $partId,
-                    'ldraw_colour_id' => $colour === '' ? null : (int) $colour,
+                    'ldraw_colour_code' => $colour === '' ? null : (int) $colour,
                     'quantity' => $quantity,
                     'is_spare' => $spare === '1',
                 ];

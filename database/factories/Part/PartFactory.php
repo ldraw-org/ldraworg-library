@@ -30,7 +30,7 @@ class PartFactory extends Factory
     {
         $type = Arr::random(PartType::datformat());
         $category = $type->inPartsFolder() ? Arr::random(PartCategory::cases()) : null;
-        $partNumber = $this->faker->numberBetween(1000, 99999);
+        $partNumber = $this->faker->unique()->numberBetween(1000, 99999);
         return [
             'description' => Str::title(fake()->words(5, true)),
             'user_id' => User::factory(),

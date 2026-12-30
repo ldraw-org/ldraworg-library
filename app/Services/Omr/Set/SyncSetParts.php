@@ -57,7 +57,7 @@ class SyncSetParts
             'rebrickable_part_id' => $partIds[$part['part']['part_num']],
             'quantity' => $part['quantity'],
             'is_spare' => $part['is_spare'],
-            'ldraw_colour_id' => $colours[$part['color']['id']] ?? null,
+            'ldraw_colour_code' => $colours[$part['color']['id']] ?? null,
         ]);
 
         DB::transaction(function () use ($set, $pivots) {

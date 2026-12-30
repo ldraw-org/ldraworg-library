@@ -96,7 +96,7 @@ describe('non bound routes', function () {
 
 describe('part bound routes', function () {
     test('part routes', function () {
-        $part = Part::factory()->hasBody(1)->create();
+        $part = Part::factory()->create();
         $release = PartRelease::factory()->create();
 
         $response = $this->get("/parts/{$part->id}");

@@ -46,7 +46,7 @@ function pbgLdrawPart(string $number, ?RebrickablePart $rebrickablePart = null, 
 function pbgAttach(Set $set, RebrickablePart $part, ?int $colour = 4, int $quantity = 1, bool $isSpare = false): void
 {
     $set->rebrickable_parts()->attach($part->id, [
-        'ldraw_colour_id' => $colour,
+        'ldraw_colour_code' => $colour,
         'quantity' => $quantity,
         'is_spare' => $isSpare,
     ]);

@@ -31,9 +31,9 @@ function storedInventory(Set $set): array
     return DB::table('rebrickable_parts_sets')
         ->join('rebrickable_parts', 'rebrickable_parts.id', '=', 'rebrickable_parts_sets.rebrickable_part_id')
         ->where('set_id', $set->id)
-        ->orderBy('rebrickable_parts.number')->orderBy('rebrickable_parts_sets.ldraw_colour_id')->orderBy('is_spare')
-        ->get(['rebrickable_parts.number', 'rebrickable_parts_sets.ldraw_colour_id', 'quantity', 'is_spare'])
-        ->map(fn (object $row) => [$row->number, $row->ldraw_colour_id, $row->quantity, (bool) $row->is_spare])
+        ->orderBy('rebrickable_parts.number')->orderBy('rebrickable_parts_sets.ldraw_colour_code')->orderBy('is_spare')
+        ->get(['rebrickable_parts.number', 'rebrickable_parts_sets.ldraw_colour_code', 'quantity', 'is_spare'])
+        ->map(fn (object $row) => [$row->number, $row->ldraw_colour_code, $row->quantity, (bool) $row->is_spare])
         ->all();
 }
 
@@ -118,7 +118,7 @@ it('rewrites only sets whose inventory changed and leaves sets missing from the 
     $set = inventorySet('6000-1');
     $notInDownloads = inventorySet('9999-1');
     $existing = RebrickablePart::firstWhere('number', '3001');
-    $notInDownloads->rebrickable_parts()->attach($existing->id, ['quantity' => 5, 'ldraw_colour_id' => 4]);
+    $notInDownloads->rebrickable_parts()->attach($existing->id, ['quantity' => 5, 'ldraw_colour_code' => 4]);
 
     $first = app(ImportSetInventories::class)->handle();
     $pivotIds = DB::table('rebrickable_parts_sets')->where('set_id', $set->id)->pluck('quantity', 'rebrickable_part_id');

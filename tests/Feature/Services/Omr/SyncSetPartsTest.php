@@ -38,7 +38,7 @@ function setWithExistingPart(array $attributes = []): Set
         ...$attributes,
     ]);
     $part = RebrickablePart::create(['number' => 'existing', 'name' => 'Existing Part']);
-    $set->rebrickable_parts()->attach($part->id, ['quantity' => 2, 'ldraw_colour_id' => 4]);
+    $set->rebrickable_parts()->attach($part->id, ['quantity' => 2, 'ldraw_colour_code' => 4]);
 
     return $set;
 }
@@ -72,7 +72,7 @@ it('replaces set parts and stores null for colours without an LDraw mapping', fu
     app(SyncSetParts::class)->handle($set);
 
     $colours = $set->rebrickable_parts()->get()
-        ->mapWithKeys(fn (RebrickablePart $part) => [$part->number => $part->pivot->ldraw_colour_id]);
+        ->mapWithKeys(fn (RebrickablePart $part) => [$part->number => $part->pivot->ldraw_colour_code]);
 
     expect($colours->all())->toEqual(['3001' => 4, '3002' => null, '3003' => null]);
 });

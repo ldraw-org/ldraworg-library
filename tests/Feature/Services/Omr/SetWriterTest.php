@@ -40,7 +40,7 @@ it('adds a set from the CSV downloads without calling Rebrickable', function () 
         'rb_url' => 'https://rebrickable.com/sets/6000-1/',
     ])
         ->and($set->refreshed_at)->not->toBeNull()
-        ->and($set->rebrickable_parts()->get()->map(fn (RebrickablePart $part) => [$part->number, $part->pivot->quantity, $part->pivot->ldraw_colour_id])->all())
+        ->and($set->rebrickable_parts()->get()->map(fn (RebrickablePart $part) => [$part->number, $part->pivot->quantity, $part->pivot->ldraw_colour_code])->all())
         ->toBe([['3001', 3, 4]]);
 });
 

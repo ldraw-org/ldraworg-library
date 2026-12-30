@@ -4,6 +4,7 @@ use App\Models\Part\Part;
 use App\Models\Part\PartRelease;
 use App\Models\RebrickablePart;
 use App\Services\Part\Release\PartReleaser;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -72,3 +73,12 @@ it('merges the fix\'s Rebrickable links with those added by hand to the official
         ->rebrickable_part_id->toBe($manual->id)
         ->rebrickable_part_preferred_manual->toBeTrue();
 })->with(['fix linked' => true, 'fix unlinked' => false]);
+
+it('allows one official and one unofficial part per filename', function () {
+    Part::factory()->official()->create(['filename' => 'parts/3001.dat']);
+    Part::factory()->unofficial()->create(['filename' => 'parts/3001.dat']);
+
+    expect(Part::where('filename', 'parts/3001.dat')->count())->toBe(2)
+        ->and(fn () => Part::factory()->unofficial()->create(['filename' => 'parts/3001.dat']))
+        ->toThrow(UniqueConstraintViolationException::class);
+});

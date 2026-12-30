@@ -19,7 +19,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection as SupportCollection;
-use Illuminate\Database\Eloquent\Casts\AsArrayObject;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use App\Models\Traits\HasPartRelease;
@@ -79,7 +78,6 @@ class Part extends Model implements HasMedia
     *     'is_pattern': 'boolean',
     *     'is_composite': 'boolean',
     *     'ready_for_admin': 'boolean',
-    *     'rebrickable': 'Illuminate\Database\Eloquent\Casts\AsArrayObject',
     *     'rebrickable_part_preferred_manual': 'boolean',
     *     'help': 'array',
     *     'preview': 'App\\Enums\\PreviewRotation',
@@ -103,7 +101,6 @@ class Part extends Model implements HasMedia
             'is_pattern' => 'boolean',
             'is_composite' => 'boolean',
             'ready_for_admin' => 'boolean',
-            'rebrickable' => AsArrayObject::class,
             'rebrickable_part_preferred_manual' => 'boolean',
             'help' => 'array',
             'preview' => PreviewRotation::class,

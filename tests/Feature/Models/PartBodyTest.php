@@ -4,6 +4,7 @@ use App\Models\Part\Part;
 use App\Models\Part\PartBody;
 use App\Models\Part\PartRelease;
 use App\Services\Part\Release\PartReleaser;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -36,4 +37,11 @@ it('updates the official body when a fix is released', function () {
     invade(app(PartReleaser::class))->releaseFix($official->unofficial_part->fresh(), PartRelease::factory()->create());
 
     expect($official->fresh()->body->body)->toBe('0 fixed');
+});
+
+it('allows a part only one body', function () {
+    $part = Part::factory()->unofficial()->withBody('0 original')->create();
+
+    expect(fn () => PartBody::factory()->create(['part_id' => $part->id]))
+        ->toThrow(UniqueConstraintViolationException::class);
 });
