@@ -21,6 +21,56 @@ let viewer = null;
 let shownKey = null; // The model currently displayed or loading
 let request = 0;     // Bumped on every model change so stale async work can tell it was superseded
 
+// One view at a time: each sets the mode and photo together
+const VIEWS = {
+    normal: { mode: 'default', photo: false },
+    harlequin: { mode: 'harlequin', photo: false },
+    bfc: { mode: 'bfc', photo: false },
+    photo: { mode: 'default', photo: true },
+};
+const START = { view: 'normal', shuffle: 0, studLogos: false, origin: false, texmapFallback: false };
+
+// What the buttons show. They read and change it as $store.viewer3d
+let store = null;
+
+const applyView = () => {
+    const { view, shuffle, studLogos, origin, texmapFallback } = store;
+    // refine: false draws the photo view once, instead of improving it step by step while nothing moves
+    return viewer?.update({ ...VIEWS[view], refine: false, shuffle, studLogos, origin, texmapFallback });
+};
+
+document.addEventListener('alpine:init', () => {
+    Alpine.store('viewer3d', {
+        ...START,
+        hasTexture: false,
+        message: '',
+        messageType: 'info', // info, warning or error
+        show(view) {
+            this.view = view;
+            if (view === 'harlequin') {
+                this.shuffle = Math.floor(Math.random() * 1e6); // Another number gives other colours
+            }
+            applyView();
+        },
+        toggle(option) {
+            this[option] = !this[option];
+            applyView();
+        },
+        resetCamera: () => viewer?.fitCamera(),
+        say(message, type = 'info') {
+            this.message = message;
+            this.messageType = type;
+        },
+    });
+    store = Alpine.store('viewer3d');
+});
+
+const missingMessage = (files) => {
+    const SHOWN = 5;
+    const names = files.slice(0, SHOWN).join(', ') + (files.length > SHOWN ? ` and ${files.length - SHOWN} more` : '');
+    return `${files.length === 1 ? '1 file is' : `${files.length} files are`} missing: ${names}`;
+};
+
 const fetchParts = async ({ modelType, modelId }) => {
     const response = await fetch(`/webgl/${modelType}/${modelId}`);
     if (!response.ok) {
@@ -42,6 +92,8 @@ const renderModel = async (payload) => {
     // Drop the previous model straight away so it isn't left on screen while the new one loads
     viewer?.dispose();
     viewer = null;
+    Object.assign(store, START, { hasTexture: false });
+    store.say('Loading…');
 
     try {
         const parts = model.modelType === 'user' ? model.parts : await fetchParts(model);
@@ -50,28 +102,25 @@ const renderModel = async (payload) => {
             return;
         }
         const current = viewer = new LDrawViewer(document.getElementById('3d-viewer-canvas'));
+        store.hasTexture = Object.keys(parts).some((name) => name.toLowerCase().endsWith('.png'));
+        await applyView(); // The buttons work while the model loads
         await current.load(source);
-        if (token === request && current.missing.length > 0) {
+        if (token !== request) {
+            return;
+        }
+        if (current.missing.length > 0) {
             console.warn('3D viewer: missing files', current.missing);
+            store.say(missingMessage(current.missing), 'warning');
+        } else {
+            store.say('');
         }
     } catch (error) {
         console.error('3D viewer: could not load the model', error);
         if (token === request) {
             shownKey = null; // Allow a retry
+            store.say('The model could not be loaded. Please try again.', 'error');
         }
     }
 };
 
-const toggle = (option) => viewer?.update({ [option]: !viewer.state[option] });
-
-document.addEventListener('livewire:init', () => {
-    Livewire.on('3d-viewer-render-model', renderModel);
-    Livewire.on('3d-viewer-default-mode', () => viewer?.reset());
-    // Another number gives other colours
-    Livewire.on('3d-viewer-harlequin-mode', () => viewer?.update({ mode: 'harlequin', shuffle: Math.floor(Math.random() * 1e6) }));
-    Livewire.on('3d-viewer-bfc-mode', () => viewer?.update({ mode: 'bfc' }));
-    Livewire.on('3d-viewer-physical-mode', () => toggle('photo'));
-    Livewire.on('3d-viewer-stud-logos', () => toggle('studLogos'));
-    Livewire.on('3d-viewer-show-origin', () => toggle('origin'));
-    Livewire.on('3d-viewer-texmap-fallback', () => toggle('texmapFallback'));
-});
+document.addEventListener('livewire:init', () => Livewire.on('3d-viewer-render-model', renderModel));

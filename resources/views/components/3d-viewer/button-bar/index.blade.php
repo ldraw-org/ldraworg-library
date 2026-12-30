@@ -1,3 +1,13 @@
-<div class="flex flex-row gap-2">
-    {{ $slot }}
+@props(['views', 'options'])
+
+<div x-data class="flex flex-row flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+    <fieldset class="flex w-full rounded-lg border border-gray-300 bg-gray-100 p-0.5 sm:w-auto">
+        <legend class="sr-only">View</legend>
+        {{ $views }}
+    </fieldset>
+    <fieldset class="flex flex-wrap gap-x-4">
+        <legend class="sr-only">Show</legend>
+        {{ $options }}
+    </fieldset>
+    <x-3d-viewer.button.reset class="sm:ml-auto" />
 </div>
