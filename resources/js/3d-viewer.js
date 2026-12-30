@@ -56,6 +56,10 @@ document.addEventListener('alpine:init', () => {
             this[option] = !this[option];
             applyView();
         },
+        resetDisplay() {
+            Object.assign(this, START);
+            applyView();
+        },
         resetCamera: () => viewer?.fitCamera(),
         say(message, type = 'info') {
             this.message = message;
