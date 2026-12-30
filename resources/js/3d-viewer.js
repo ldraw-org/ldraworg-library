@@ -129,7 +129,7 @@ document.addEventListener('alpine:init', () => {
             list.style.left = `${Math.max(8, Math.min(left, window.innerWidth - list.offsetWidth - 8))}px`;
             list.style.top = `${bottom + 4}px`;
             list.style.maxHeight = `${Math.min(440, window.innerHeight - bottom - 12)}px`;
-            list.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
+            this.$nextTick(() => list.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' })); // The colours are not in the list yet
             search.focus();
         },
         // The arrow keys: the next or previous colour that the list shows, or would show
