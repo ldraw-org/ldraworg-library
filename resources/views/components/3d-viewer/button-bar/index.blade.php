@@ -9,8 +9,5 @@
         <legend class="sr-only">Show</legend>
         {{ $options }}
     </fieldset>
-    <div class="flex flex-wrap gap-2 sm:ml-auto">
-        <x-3d-viewer.button.reset label="Reset display" action="resetDisplay" title="Back to Normal with all options off. Keeps the camera where it is." />
-        <x-3d-viewer.button.reset label="Reset camera" action="resetCamera" title="Turn and zoom back to the start. Keeps the view and options." />
-    </div>
+    <x-3d-viewer.button.reset class="sm:ml-auto" label="Reset view" action="resetView" title="Back to Normal with all options off. Keeps the camera where it is." />
 </div>

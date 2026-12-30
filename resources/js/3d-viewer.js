@@ -56,7 +56,7 @@ document.addEventListener('alpine:init', () => {
             this[option] = !this[option];
             applyView();
         },
-        resetDisplay() {
+        resetView() {
             Object.assign(this, START);
             applyView();
         },

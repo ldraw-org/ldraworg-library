@@ -12,6 +12,9 @@
             <canvas id="3d-viewer-canvas" class="size-full"></canvas>
         </div>
         <x-3d-viewer.message />
+        @if ($hasButtonBar)
+            <x-3d-viewer.button.reset class="absolute bottom-3 left-3" label="Reset camera" action="resetCamera" title="Turn and zoom back to the start. Keeps the view and options." />
+        @endif
         @if ($hasButtonBar && $modelType === 'part')
             <x-3d-viewer.bfc-legend />
         @endif
