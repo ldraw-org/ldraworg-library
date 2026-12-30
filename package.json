@@ -7,7 +7,7 @@
     "dependencies": {
         "@tailwindcss/vite": "^4.1.11",
         "chart.js": "^4.0",
-        "ldraw-viewer": "github:ldraw-org/ldraw-webgl-viewer#b07db11faa3d7e870fe76d342f07bfd5f0bc20c7"
+        "ldraw-viewer": "github:ldraw-org/ldraw-webgl-viewer#2fb538e30c1acc8546c6639924ba0fb7df885b13"
     },
     "devDependencies": {
         "laravel-vite-plugin": "^3.2.1",
