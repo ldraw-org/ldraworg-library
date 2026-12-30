@@ -108,8 +108,10 @@ document.addEventListener('alpine:init', () => {
             for (const color of store.colors) {
                 const text = `${color.name} ${color.group}`.toLowerCase();
                 if (words.every((word) => /^\d+$/.test(word) ? String(color.code).startsWith(word) : text.includes(word))) {
-                    const title = color.preview ? '' : color.group;
-                    groups.set(title, [...(groups.get(title) ?? []), color]);
+                    const exact = words.includes(String(color.code)); // 37 comes before 370
+                    const title = color.preview || exact ? '' : color.group;
+                    const others = groups.get(title) ?? [];
+                    groups.set(title, exact ? [color, ...others] : [...others, color]);
                 }
             }
             return [...groups].map(([title, colors]) => ({ title, colors })).filter(({ colors }) => colors.length > 0);
