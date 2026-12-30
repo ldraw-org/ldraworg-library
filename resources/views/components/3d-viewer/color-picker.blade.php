@@ -24,7 +24,7 @@
                             x-bind:aria-current="color.code === $store.viewer3d.color?.code ? 'true' : null"
                             class="flex min-h-7.5 min-w-0 cursor-pointer items-center gap-1.5 rounded-sm p-1 text-left hover:bg-blue-100 aria-[current]:bg-blue-100">
                             <x-3d-viewer.color-swatch color="color.css" />
-                            <span class="truncate" x-text="`${color.code} ${color.name}`"></span>
+                            <span class="truncate" x-text="`${color.code} ${color.name}${color.preview ? ' (preview)' : ''}`"></span>
                         </button>
                     </template>
                 </div>

@@ -42,14 +42,17 @@ const applyView = () => {
 // The colours of LDConfig.ldr for the main colour picker. 24 is only for edge lines
 const MAIN_COLOR = 16;
 const EDGE_COLOR = 24;
-const colorList = (ldconfig) => [...parseColors(ldconfig).values()]
+// The one from the !PREVIEW line comes first, then 16
+const colorList = (ldconfig, startColor) => [...parseColors(ldconfig).values()]
     .filter(({ code }) => code !== EDGE_COLOR)
     .map(({ code, name, value, alpha, group }) => ({
         code,
         name: code === MAIN_COLOR ? 'Main colour' : name.replaceAll('_', ' '),
-        group: code === MAIN_COLOR ? '' : group, // Comes first, without a heading
+        group: code === MAIN_COLOR ? '' : group,
+        preview: code === startColor && code !== MAIN_COLOR,
         css: `rgb(${value >> 16} ${(value >> 8) & 255} ${value & 255} / ${alpha / 255})`,
-    }));
+    }))
+    .sort((a, b) => b.preview - a.preview);
 
 document.addEventListener('alpine:init', () => {
     Alpine.store('viewer3d', {
@@ -100,11 +103,12 @@ document.addEventListener('alpine:init', () => {
         },
         get groups() {
             const words = this.search.toLowerCase().split(/\s+/).filter(Boolean);
-            const groups = new Map([['', []]]);
+            const groups = new Map([['', []]]); // At the top, without a heading
             for (const color of store.colors) {
                 const text = `${color.name} ${color.group}`.toLowerCase();
                 if (words.every((word) => /^\d+$/.test(word) ? String(color.code).startsWith(word) : text.includes(word))) {
-                    groups.set(color.group, [...(groups.get(color.group) ?? []), color]);
+                    const title = color.preview ? '' : color.group;
+                    groups.set(title, [...(groups.get(title) ?? []), color]);
                 }
             }
             return [...groups].map(([title, colors]) => ({ title, colors })).filter(({ colors }) => colors.length > 0);
@@ -197,7 +201,7 @@ const renderModel = async (payload) => {
             return;
         }
         store.startColor = current.mainColor;
-        store.colors = colorList(source.ldconfig);
+        store.colors = colorList(source.ldconfig, current.mainColor);
         if (current.missing.length > 0) {
             console.warn('3D viewer: missing files', current.missing);
             store.say(missingMessage(current.missing), 'warning');
