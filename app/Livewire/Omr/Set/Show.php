@@ -49,8 +49,8 @@ class Show extends Component implements HasActions, HasSchemas
             $this->model_name = $this->set->models->find($id)->filename();
             $this->model_id = $id;
         }
-        $this->dispatch('open-modal', id: 'ldbi');
-        $this->dispatch('ldbi-render-model', modelId: $this->model_id, mainModelName: $this->model_name);
+        $this->dispatch('open-modal', id: '3d-viewer');
+        $this->dispatch('3d-viewer-render-model', modelId: $this->model_id, mainModelName: $this->model_name);
     }
 
     public function downloadModelAction(): Action

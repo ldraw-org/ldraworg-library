@@ -22,7 +22,7 @@
         </form>
     </div>
     <x-filament-actions::modals />
-    <x-filament::modal id="ldbi" alignment="center" width="7xl">
+    <x-filament::modal id="3d-viewer" alignment="center" width="7xl">
         <x-slot name="heading">
             3D View
         </x-slot>

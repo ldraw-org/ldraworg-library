@@ -1,4 +1,4 @@
-<div x-data="{ webgl: true }">
+<div>
     <x-slot:title>LDraw.org Official Model Repository - {{$set->name}}</x-slot>
     <div class="flex flex-col space-y-2">
         <div class="rounded border-gray-200 text-xl font-bold bg-gray-200 p-2">{{$set->number}} - {{$set->name}}</div>
@@ -64,7 +64,7 @@
     </div>
     <x-filament-actions::modals />
     @if($set->models->isNotEmpty())
-        <x-filament::modal id="ldbi" alignment="center" width="7xl" lazy>
+        <x-filament::modal id="3d-viewer" alignment="center" width="7xl" lazy>
             <x-slot name="heading">
                 3D View
             </x-slot>

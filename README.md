@@ -8,8 +8,7 @@ All sources (unless otherwise noted by a local LICENSE file) are
 copyright © Orion Pobursky and other contributors
 and released under the MIT License. See LICENSE for more details.
 
-## Vendored: buildinginstructions.js
-Source: https://github.com/LasseD/buildinginstructions.js
-Vendored at commit: ee002f534c03c479bbd03f879d3d49aa01a6eade
-Only `js/` and `textures/` are used; everything else (samples, models, docs) was left out.
-To update: clone the repo at the desired commit, diff `js/`/`textures/cube`/`textures/materials` against `public/assets/ldbi/`, copy over, update the commit hash here.
+## 3D viewer: ldraw-webgl-viewer
+Source: https://github.com/ldraw-org/ldraw-webgl-viewer
+Used by `resources/js/3d-viewer.js` through the npm package `ldraw-viewer`, which npm installs from the git repo at the commit given in `package.json` and builds on install. This needs `git` and access to GitHub. `.npmrc` allows it, as npm 12 refuses git dependencies by default.
+To update: run `npm install github:ldraw-org/ldraw-webgl-viewer#<commit>` with the full commit hash, then `npm run build`.

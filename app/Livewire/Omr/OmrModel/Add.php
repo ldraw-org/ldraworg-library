@@ -59,9 +59,9 @@ class Add extends Component implements HasActions, HasSchemas
             return;
         }
 
-        $this->dispatch('open-modal', id: 'ldbi');
+        $this->dispatch('open-modal', id: '3d-viewer');
         $this->dispatch(
-            'ldbi-render-model',
+            '3d-viewer-render-model',
             modelType: 'user',
             mainModelName: 'model.ldr',
             parts: $maker->webGl($file->get()),

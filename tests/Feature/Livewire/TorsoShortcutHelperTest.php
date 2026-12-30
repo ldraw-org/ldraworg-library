@@ -70,7 +70,7 @@ it('generates the file and forces the viewer to re-render on reaching the review
         ->goToWizardStep(3)
         ->assertHasNoErrors()
         ->assertSet('data.new_part', fn (string $text): bool => str_contains($text, '973p01.dat'))
-        ->assertDispatched('ldbi-render-model', fn (string $event, array $params): bool => $params['force'] === true);
+        ->assertDispatched('3d-viewer-render-model', fn (string $event, array $params): bool => $params['force'] === true);
 });
 
 it('requires a colour for each part', function () {

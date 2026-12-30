@@ -42,7 +42,7 @@ class LDrawModelViewer extends Component implements HasSchemas
         }
         $model = array_pop($this->data['ldraw-model'])->get();
         $parts = app(LDrawModelMaker::class)->webGl($model);
-        $this->dispatch('ldbi-render-model', parts: $parts, force: true);
+        $this->dispatch('3d-viewer-render-model', parts: $parts, force: true);
     }
 
     #[Layout('components.layout.base')]

@@ -2,7 +2,7 @@
 @use("\App\Enums\PartDependency")
 @use("\App\Enums\PartLibrary")
 
-<div class="flex flex-col space-y-4 bg-white p-2 rounded-lg" x-data="{ webgl: true }">
+<div class="flex flex-col space-y-4 bg-white p-2 rounded-lg">
     <x-slot:title>
         File Detail {{ $part->filename }}
     </x-slot>
@@ -12,7 +12,7 @@
             <x-filament::button
                 color="gray"
                 outlined
-                wire:click="$dispatch('open-modal', { id: 'ldbi' })"
+                wire:click="$dispatch('open-modal', { id: '3d-viewer' })"
             >
                 3D View
             </x-filament::button>
@@ -68,7 +68,7 @@
                 alt="{{ $part->description }}"
                 title="{{ $part->description }}"
                 @if (!$part->isTexmap() && $webGlSupported)
-                    wire:click="$dispatch('open-modal', { id: 'ldbi' })"
+                    wire:click="$dispatch('open-modal', { id: '3d-viewer' })"
                 @endif
             >
             <div>
@@ -166,7 +166,7 @@
             </form>
         @endcan
     @endif
-    <x-filament::modal id="ldbi" alignment="center" width="7xl" lazy>
+    <x-filament::modal id="3d-viewer" alignment="center" width="7xl" lazy>
         <x-slot name="heading">
             3D View
         </x-slot>
@@ -179,7 +179,7 @@
             const webGlSupported = document.createElement('canvas').getContext('webgl') instanceof WebGLRenderingContext;
             $wire.set('webGlSupported', webGlSupported);
             $wire.on('open-modal', () => {
-                 $wire.dispatch('ldbi-render-model');
+                 $wire.dispatch('3d-viewer-render-model');
             });
         </script>
         @endscript

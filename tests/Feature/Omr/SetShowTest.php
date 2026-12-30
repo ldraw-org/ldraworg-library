@@ -43,8 +43,8 @@ it('tiles every model of the set with the main model first', function () {
 it('opens the clicked model in the 3D view', function () {
     Livewire::test(Show::class, ['set' => $this->set])
         ->call('openModal', $this->altModel->id)
-        ->assertDispatched('open-modal', id: 'ldbi')
-        ->assertDispatched('ldbi-render-model', modelId: $this->altModel->id, mainModelName: '6399-1_Plane-B.mpd');
+        ->assertDispatched('open-modal', id: '3d-viewer')
+        ->assertDispatched('3d-viewer-render-model', modelId: $this->altModel->id, mainModelName: '6399-1_Plane-B.mpd');
 });
 
 it('downloads the model under its OMR filename', function () {
@@ -65,5 +65,5 @@ it('ignores download and view requests for a model of another set', function () 
         ->call('mountAction', 'downloadModel', ['model' => $otherModel->id])
         ->assertNoFileDownloaded()
         ->call('mountAction', 'viewModel', ['model' => $otherModel->id])
-        ->assertNotDispatched('ldbi-render-model');
+        ->assertNotDispatched('3d-viewer-render-model');
 });

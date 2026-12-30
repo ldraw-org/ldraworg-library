@@ -163,7 +163,7 @@ class TorsoShortcutHelper extends Component implements HasSchemas
                             $fileText = $this->torsoText($this->form->getState());
                             $set('new_part', $fileText);
                             // Forced because every generated file is model.ldr, which the viewer would otherwise skip as unchanged
-                            $this->dispatch('ldbi-render-model', parts: app(LDrawModelMaker::class)->webGl($fileText), force: true);
+                            $this->dispatch('3d-viewer-render-model', parts: app(LDrawModelMaker::class)->webGl($fileText), force: true);
                         }),
                     Step::make('Review and Submit')
                         ->key('torsoReviewStep')
