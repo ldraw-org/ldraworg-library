@@ -75,6 +75,7 @@ document.addEventListener('alpine:init', () => {
         },
         reset() {
             Object.assign(this, START);
+            viewer?.update({ lightAngle: 0 }); // The light dial of the viewer changes it, not the buttons
             applyView();
         },
         get color() {
@@ -193,7 +194,7 @@ const renderModel = async (payload) => {
         if (token !== request) {
             return;
         }
-        const current = viewer = new LDrawViewer(document.getElementById('3d-viewer-canvas'), { view: { viewCube: true } });
+        const current = viewer = new LDrawViewer(document.getElementById('3d-viewer-canvas'), { view: { viewCube: true, lightDial: true } });
         store.hasTexture = Object.keys(parts).some((name) => name.toLowerCase().endsWith('.png'));
         await applyView(); // The buttons work while the model loads
         await current.load(source);
