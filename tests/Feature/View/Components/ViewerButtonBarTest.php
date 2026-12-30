@@ -1,9 +1,8 @@
 <?php
 
-it('offers every view of a part, but no stud logos', function () {
+it('offers every view and option of a part', function () {
     $this->blade('<x-3d-viewer.button-bar.part-review />')
-        ->assertSeeInOrder(['Normal', 'Harlequin', 'BFC', 'Photo', 'Main colour', 'Origin', 'Texture fallback', 'Reset'])
-        ->assertDontSee('Stud logos');
+        ->assertSeeInOrder(['Normal', 'Harlequin', 'BFC', 'Photo', 'Main colour', 'Stud logos', 'Origin', 'Texture fallback', 'Reset']);
 });
 
 it('offers only the normal and photo view of a model, and stud logos', function () {
