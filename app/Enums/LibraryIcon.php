@@ -47,7 +47,6 @@ enum LibraryIcon: string
     case Refresh = 'mdi-refresh';
     case LegoBrick = 'mdi-toy-brick';
     case ViewerBfc = 'mdi-flip-to-back';
-    case ViewerHome = 'mdi-home-outline';
 
     case PageFirst = 'mdi-page-first';
     case PageLast = 'mdi-page-last';

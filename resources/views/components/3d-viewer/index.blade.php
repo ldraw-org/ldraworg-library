@@ -12,9 +12,6 @@
             <canvas id="3d-viewer-canvas" class="size-full"></canvas>
         </div>
         <x-3d-viewer.message />
-        @if ($hasButtonBar)
-            <x-3d-viewer.button.reset-camera class="absolute top-3 right-3" />
-        @endif
         @if ($hasButtonBar && $modelType === 'part')
             <x-3d-viewer.bfc-legend />
         @endif

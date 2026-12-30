@@ -60,7 +60,6 @@ document.addEventListener('alpine:init', () => {
             Object.assign(this, START);
             applyView();
         },
-        resetCamera: () => viewer?.fitCamera(),
         say(message, type = 'info') {
             this.message = message;
             this.messageType = type;
@@ -105,7 +104,7 @@ const renderModel = async (payload) => {
         if (token !== request) {
             return;
         }
-        const current = viewer = new LDrawViewer(document.getElementById('3d-viewer-canvas'));
+        const current = viewer = new LDrawViewer(document.getElementById('3d-viewer-canvas'), { view: { viewCube: true } });
         store.hasTexture = Object.keys(parts).some((name) => name.toLowerCase().endsWith('.png'));
         await applyView(); // The buttons work while the model loads
         await current.load(source);
