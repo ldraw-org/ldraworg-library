@@ -9,6 +9,7 @@
         <x-3d-viewer.color-picker />
     </x-slot>
     <x-slot:options>
+        <x-3d-viewer.button.option option="studLogos" label="Stud logos" title="Show the logo on the studs" />
         <x-3d-viewer.button.option option="origin" label="Origin" title="Show the origin and the axes: +X red, −Y green (up), +Z blue" />
         <x-3d-viewer.button.option option="texmapFallback" label="Texture fallback" title="Show what programs without texture support show" x-bind:hidden="! $store.viewer3d.hasTexture" x-cloak />
     </x-slot>
