@@ -20,6 +20,7 @@ use Filament\Tables\Table;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use App\Livewire\Tables\BasicTable;
 use Livewire\Attributes\Url;
@@ -51,7 +52,7 @@ class Index extends BasicTable
                                 ->setTimezone(auth()->user()?->timezone ?? config('app.timezone'))
                                 ->format('Y-m-d H:i:s T');
                         })
-                        ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy('created_at', $direction)->orderBy('id', 'asc'))
+                        ->sortable(query: fn (Builder $query, string $direction): Builder => $query->orderBy('created_at', $direction)->orderBy('id', $direction))
                         ->label('Date/Time')
                         ->grow(false),
                     ImageColumn::make('image')
@@ -75,7 +76,7 @@ class Index extends BasicTable
                             ->state(fn (PartEvent $e) => $e->part?->filename ?? $e->deleted_filename)
                             ->description(fn (PartEvent $e): string => $e->part?->description ?? $e->deleted_description)
                             ->label('Part'),
-                    ])->hiddenFrom('sm'),
+                    ])->hiddenFrom('md'),
                     PartStatusColumn::make('status')
                         ->label('Status')
                         ->grow(false),
@@ -90,7 +91,7 @@ class Index extends BasicTable
                 AuthorFilter::make('user_id'),
                 Filter::make('created_at')
                     ->schema([
-                        DatePicker::make('created_until')
+                        DatePicker::make('created_from')
                         ->native(false)
                         ->displayFormat('Y-m-d')
                         ->label('Start Date')
@@ -101,8 +102,14 @@ class Index extends BasicTable
                     ->query(function (Builder $query, array $data): Builder {
                         return $query
                             ->when(
-                                $data['created_until'],
-                                fn (Builder $query, $date): Builder => $query->whereDate('created_at', '<=', $date),
+                                $data['created_from'] ?? null,
+                                fn (Builder $query, string $date): Builder => $query->where(
+                                    'created_at',
+                                    '>=',
+                                    Carbon::parse($date, Auth::user()?->timezone ?? config('app.timezone'))
+                                        ->startOfDay()
+                                        ->setTimezone(config('app.timezone'))
+                                ),
                             );
                     }),
                 Filter::make('part_release_id')

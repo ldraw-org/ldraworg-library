@@ -65,7 +65,7 @@ class UserPartEventsTable extends BasicTable
                             ->state(fn (PartEvent $e) => $e->part?->filename ?? $e->deleted_filename)
                             ->description(fn (PartEvent $e): string => $e->part?->description ?? $e->deleted_description)
                             ->label('Part'),
-                    ])->hiddenFrom('sm'),
+                    ])->hiddenFrom('md'),
                     PartStatusColumn::make('status')
                         ->label('Status')
                         ->grow(false),

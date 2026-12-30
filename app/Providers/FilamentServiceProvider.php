@@ -60,6 +60,7 @@ class FilamentServiceProvider extends ServiceProvider
                 ->persistSortInSession()
                 ->striped()
                 ->paginated([10, 25, 50, 100])
+                ->enforcePaginationPageOptions()
                 ->defaultPaginationPageOption(Auth::user()?->records_per_page ?? 25);
         });
 
