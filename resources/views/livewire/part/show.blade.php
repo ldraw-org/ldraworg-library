@@ -170,7 +170,7 @@
         <x-slot name="heading">
             3D View
         </x-slot>
-        <x-3d-viewer class="border border-gray-200 rounded-lg overflow-hidden w-full h-[calc(100dvh-12rem)]" main-model-name="{{str_replace('\\', '/', $part->meta_name)}}" model-id="{{$part->id}}" />
+        <x-3d-viewer class="border border-gray-200 rounded-lg overflow-hidden w-full h-[calc(100dvh-12rem)] max-sm:h-[calc(100dvh-16rem)]" main-model-name="{{str_replace('\\', '/', $part->meta_name)}}" model-id="{{$part->id}}" />
     </x-filament::modal>
     <x-filament-actions::modals />
     @push('scripts')

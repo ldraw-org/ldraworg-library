@@ -26,6 +26,6 @@
         <x-slot name="heading">
             3D View
         </x-slot>
-        <x-3d-viewer class="border border-gray-200 rounded-lg overflow-hidden w-full h-[calc(100dvh-12rem)]" model-type="user" main-model-name="model.ldr" />
+        <x-3d-viewer class="border border-gray-200 rounded-lg overflow-hidden w-full h-[calc(100dvh-12rem)] max-sm:h-[calc(100dvh-14rem)]" model-type="user" main-model-name="model.ldr" />
     </x-filament::modal>
 </div>
