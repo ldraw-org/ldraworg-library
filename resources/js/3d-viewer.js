@@ -1,4 +1,4 @@
-import { LDrawViewer, payloadSource } from 'ldraw-viewer';
+import { LDrawViewer, parseColors, payloadSource } from 'ldraw-viewer';
 
 // What the 3d-viewer Blade component was rendered with. A 3d-viewer-render-model event can override
 // any of these, which is how a modal shows a different model each time it opens.
@@ -28,21 +28,35 @@ const VIEWS = {
     bfc: { mode: 'bfc', photo: false },
     photo: { mode: 'default', photo: true },
 };
-const START = { view: 'normal', shuffle: 0, studLogos: false, origin: false, texmapFallback: false };
+const START = { view: 'normal', shuffle: 0, studLogos: false, origin: false, texmapFallback: false, mainColor: null };
 
 // What the buttons show. They read and change it as $store.viewer3d
 let store = null;
 
 const applyView = () => {
-    const { view, shuffle, studLogos, origin, texmapFallback } = store;
+    const { view, shuffle, studLogos, origin, texmapFallback, mainColor } = store;
     // refine: false draws the photo view once, instead of improving it step by step while nothing moves
-    return viewer?.update({ ...VIEWS[view], refine: false, shuffle, studLogos, origin, texmapFallback });
+    return viewer?.update({ ...VIEWS[view], refine: false, shuffle, studLogos, origin, texmapFallback, mainColor });
 };
+
+// The colours of LDConfig.ldr for the main colour picker. 24 is only for edge lines
+const MAIN_COLOR = 16;
+const EDGE_COLOR = 24;
+const colorList = (ldconfig) => [...parseColors(ldconfig).values()]
+    .filter(({ code }) => code !== EDGE_COLOR)
+    .map(({ code, name, value, alpha, group }) => ({
+        code,
+        name: code === MAIN_COLOR ? 'Main colour' : name.replaceAll('_', ' '),
+        group: code === MAIN_COLOR ? '' : group, // Comes first, without a heading
+        css: `rgb(${value >> 16} ${(value >> 8) & 255} ${value & 255} / ${alpha / 255})`,
+    }));
 
 document.addEventListener('alpine:init', () => {
     Alpine.store('viewer3d', {
         ...START,
         hasTexture: false,
+        startColor: MAIN_COLOR, // What the !PREVIEW line of the part says
+        colors: [],
         message: '',
         messageType: 'info', // info, warning or error
         show(view) {
@@ -60,12 +74,57 @@ document.addEventListener('alpine:init', () => {
             Object.assign(this, START);
             applyView();
         },
+        get color() {
+            const code = this.mainColor ?? this.startColor;
+            return this.colors.find((color) => color.code === code);
+        },
+        pickColor(code) {
+            this.mainColor = code;
+            applyView();
+        },
         say(message, type = 'info') {
             this.message = message;
             this.messageType = type;
         },
     });
     store = Alpine.store('viewer3d');
+
+    Alpine.data('viewer3dColorPicker', () => ({
+        open: false,
+        search: '',
+        get groups() {
+            const words = this.search.toLowerCase().split(/\s+/).filter(Boolean);
+            const groups = new Map([['', []]]);
+            for (const color of store.colors) {
+                const text = `${color.name} ${color.group}`.toLowerCase();
+                if (words.every((word) => /^\d+$/.test(word) ? String(color.code).startsWith(word) : text.includes(word))) {
+                    groups.set(color.group, [...(groups.get(color.group) ?? []), color]);
+                }
+            }
+            return [...groups].map(([title, colors]) => ({ title, colors })).filter(({ colors }) => colors.length > 0);
+        },
+        toggled(isOpen) {
+            this.open = isOpen;
+            if (!isOpen) {
+                this.search = '';
+                return;
+            }
+            // Under the button, inside the window
+            const { button, list, search } = this.$refs;
+            const { left, bottom } = button.getBoundingClientRect();
+            list.style.left = `${Math.max(8, Math.min(left, window.innerWidth - list.offsetWidth - 8))}px`;
+            list.style.top = `${bottom + 4}px`;
+            list.style.maxHeight = `${Math.min(440, window.innerHeight - bottom - 12)}px`;
+            list.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
+            search.focus();
+        },
+        pick(color) {
+            if (color) {
+                store.pickColor(color.code);
+                this.$refs.list.hidePopover();
+            }
+        },
+    }));
 });
 
 const missingMessage = (files) => {
@@ -95,7 +154,7 @@ const renderModel = async (payload) => {
     // Drop the previous model straight away so it isn't left on screen while the new one loads
     viewer?.dispose();
     viewer = null;
-    Object.assign(store, START, { hasTexture: false });
+    Object.assign(store, START, { hasTexture: false, startColor: MAIN_COLOR, colors: [] });
     store.say('Loading…');
 
     try {
@@ -111,6 +170,8 @@ const renderModel = async (payload) => {
         if (token !== request) {
             return;
         }
+        store.startColor = current.mainColor;
+        store.colors = colorList(source.ldconfig);
         if (current.missing.length > 0) {
             console.warn('3D viewer: missing files', current.missing);
             store.say(missingMessage(current.missing), 'warning');
