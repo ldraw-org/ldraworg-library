@@ -92,6 +92,12 @@ document.addEventListener('alpine:init', () => {
     Alpine.data('viewer3dColorPicker', () => ({
         open: false,
         search: '',
+        stepped: false, // With the arrow keys, since the search changed
+        // The button itself only shows the colour and its code
+        get label() {
+            const { code, name } = store.color ?? { code: MAIN_COLOR };
+            return `Main colour: ${code === MAIN_COLOR ? code : `${code} ${name}`}`;
+        },
         get groups() {
             const words = this.search.toLowerCase().split(/\s+/).filter(Boolean);
             const groups = new Map([['', []]]);
@@ -107,6 +113,7 @@ document.addEventListener('alpine:init', () => {
             this.open = isOpen;
             if (!isOpen) {
                 this.search = '';
+                this.stepped = false;
                 return;
             }
             // Under the button, inside the window
@@ -117,6 +124,25 @@ document.addEventListener('alpine:init', () => {
             list.style.maxHeight = `${Math.min(440, window.innerHeight - bottom - 12)}px`;
             list.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' });
             search.focus();
+        },
+        // The arrow keys: the next or previous colour that the list shows, or would show
+        step(by) {
+            const colors = this.groups.flatMap((group) => group.colors);
+            const now = colors.findIndex(({ code }) => code === store.color?.code);
+            const next = now < 0 ? colors.at(by > 0 ? 0 : -1) : colors[now + by];
+            if (next) {
+                store.pickColor(next.code);
+                this.stepped = true;
+                this.$nextTick(() => this.$refs.list.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }));
+            }
+        },
+        // The first colour found, or the one the arrow keys went to
+        enter() {
+            if (this.search.trim() && !this.stepped) {
+                this.pick(this.groups[0]?.colors[0]);
+            } else {
+                this.$refs.list.hidePopover();
+            }
         },
         pick(color) {
             if (color) {

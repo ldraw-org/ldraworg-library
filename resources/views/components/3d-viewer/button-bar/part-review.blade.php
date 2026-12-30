@@ -5,11 +5,11 @@
         <x-3d-viewer.button.view view="bfc" label="BFC" title="Back face culling: shows which side of each surface is the front" />
         <x-3d-viewer.button.view view="photo" label="Photo" title="Realistic light, shadows and materials" />
     </x-slot>
+    <x-slot:color>
+        <x-3d-viewer.color-picker />
+    </x-slot>
     <x-slot:options>
         <x-3d-viewer.button.option option="origin" label="Origin" title="Show the origin and the axes: +X red, −Y green (up), +Z blue" />
         <x-3d-viewer.button.option option="texmapFallback" label="Texture fallback" title="Show what programs without texture support show" x-bind:hidden="! $store.viewer3d.hasTexture" x-cloak />
-    </x-slot>
-    <x-slot:color>
-        <x-3d-viewer.color-picker />
     </x-slot>
 </x-3d-viewer.button-bar>

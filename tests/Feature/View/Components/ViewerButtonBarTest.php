@@ -2,7 +2,7 @@
 
 it('offers every view of a part, but no stud logos', function () {
     $this->blade('<x-3d-viewer.button-bar.part-review />')
-        ->assertSeeInOrder(['Normal', 'Harlequin', 'BFC', 'Photo', 'Origin', 'Texture fallback', 'Main colour', 'Reset'])
+        ->assertSeeInOrder(['Normal', 'Harlequin', 'BFC', 'Photo', 'Main colour', 'Origin', 'Texture fallback', 'Reset'])
         ->assertDontSee('Stud logos');
 });
 
