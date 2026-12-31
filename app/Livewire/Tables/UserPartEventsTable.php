@@ -11,7 +11,6 @@ use Filament\Tables\Columns\Layout\Split;
 use Filament\Tables\Columns\Layout\Stack;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 
 class UserPartEventsTable extends BasicTable
@@ -22,14 +21,11 @@ class UserPartEventsTable extends BasicTable
             ->query(
                 PartEvent::with('part', 'part.media', 'part.votes', 'part.official_part')
                     ->unofficial()
-                    ->whereHas(
-                        'part',
-                        fn (Builder $q) =>
-                            $q->whereHas(
-                                'events',
-                                fn (Builder $qu) =>
-                                $qu->where('event_type', EventType::Submit)->where('user_id', Auth::user()->id)
-                            )
+                    ->whereIn(
+                        'part_id',
+                        PartEvent::select('part_id')
+                            ->where('event_type', EventType::Submit)
+                            ->where('user_id', Auth::user()->id)
                     )
                     ->where('user_id', '!=', Auth::user()->id)
             )

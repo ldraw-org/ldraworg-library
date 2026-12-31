@@ -95,7 +95,7 @@ it('builds a pbg from the stored parts of an old set without calling Rebrickable
         '[options]',
         'kind=basic',
         'caption=Set 1234-1 - Test Set',
-        'description=Parts in set 1234-1',
+        'description=Parts in set 1234-1 - Test Set',
         'sortDesc=false',
         'sortOn=description',
         'sortCaseInSens=true',
