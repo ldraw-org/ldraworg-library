@@ -107,3 +107,20 @@ it('lists the unofficial events of others on parts the user submitted', function
         ->assertCanNotSeeTableRecords([$own])
         ->assertCountTableRecords(1);
 });
+
+it('filters the parts the user can vote on by whether they fix an official part', function () {
+    $this->actingAs(User::factory()->create());
+
+    $new = dashboardPart(PartStatus::Needs2MoreVotes);
+    $fix = dashboardPart(PartStatus::Needs2MoreVotes);
+    Part::factory()->official()->create(['part_status' => PartStatus::Official, 'unofficial_part_id' => $fix->id]);
+
+    Livewire::test(PartsReadyForUserTable::class)
+        ->assertCanSeeTableRecords([$new, $fix])
+        ->filterTable('exclude_fixes', true)
+        ->assertCanSeeTableRecords([$new])
+        ->assertCanNotSeeTableRecords([$fix])
+        ->filterTable('exclude_fixes', false)
+        ->assertCanSeeTableRecords([$fix])
+        ->assertCanNotSeeTableRecords([$new]);
+});

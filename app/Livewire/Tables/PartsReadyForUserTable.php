@@ -36,8 +36,8 @@ class PartsReadyForUserTable extends BasicTable
                     ->trueLabel('Exclude official part fixes')
                     ->falseLabel('Only official part fixes')
                     ->queries(
-                        true: fn (Builder $query): Builder => $query->isFix(),
-                        false: fn (Builder $query): Builder => $query->isNotFix(),
+                        true: fn (Builder $query): Builder => $query->doesntHave('official_part'),
+                        false: fn (Builder $query): Builder => $query->has('official_part'),
                         blank: fn (Builder $query): Builder => $query,
                     ),
             ])
