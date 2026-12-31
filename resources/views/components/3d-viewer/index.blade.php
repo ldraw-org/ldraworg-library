@@ -7,10 +7,14 @@
             <x-3d-viewer.button-bar.model />
         @endif
     @endif
-    <div class="flex flex-col w-full h-full">
+    <div class="relative flex flex-col w-full h-full">
         <div id="3d-viewer-container" {{ $attributes }}>
             <canvas id="3d-viewer-canvas" class="size-full"></canvas>
         </div>
+        <x-3d-viewer.message />
+        @if ($hasButtonBar && $modelType === 'part')
+            <x-3d-viewer.bfc-legend />
+        @endif
     </div>
 </div>
 @push('scripts')

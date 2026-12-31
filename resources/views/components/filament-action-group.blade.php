@@ -26,16 +26,19 @@
     class="relative w-fit"
 >
     @if ($group->isVisible())
-        <div x-ref="probe" class="invisible absolute left-0 top-0 pointer-events-none whitespace-nowrap" aria-hidden="true">
-            <x-filament-actions::group
-                :actions="$group->getActions()"
-                label="{{ $group->getLabel() }}"
-                icon="{{ $group->getIcon() }}"
-                color="{{ $group->getColor() }}"
-                :button="$group->isButton() && !$group->isButtonGroup()"
-                :outlined="$group->isOutlined()"
-                :buttonGroup="$group->isButtonGroup()"
-            />
+        {{-- Measured to see if the group fits. In a box without a size, or its full width would make the page wider than a phone --}}
+        <div class="invisible absolute left-0 top-0 size-0 overflow-hidden pointer-events-none" aria-hidden="true">
+            <div x-ref="probe" class="w-max whitespace-nowrap">
+                <x-filament-actions::group
+                    :actions="$group->getActions()"
+                    label="{{ $group->getLabel() }}"
+                    icon="{{ $group->getIcon() }}"
+                    color="{{ $group->getColor() }}"
+                    :button="$group->isButton() && !$group->isButtonGroup()"
+                    :outlined="$group->isOutlined()"
+                    :buttonGroup="$group->isButtonGroup()"
+                />
+            </div>
         </div>
 
         <div x-show="!collapsed" x-cloak>
