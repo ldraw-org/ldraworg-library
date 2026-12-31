@@ -18,6 +18,13 @@ class StickerShortcutsReadyForAdminTable extends BasicTable
 {
     public function table(Table $table): Table
     {
+        $uncertifiedParts = Part::whereIn('part_status', [
+            PartStatus::AwaitingAdminReview,
+            PartStatus::Needs2MoreVotes,
+            PartStatus::Needs1MoreVote,
+            PartStatus::ErrorsFound,
+        ]);
+
         return $table
             ->query(
                 Part::unofficial()
@@ -26,9 +33,7 @@ class StickerShortcutsReadyForAdminTable extends BasicTable
                             ->orWhereLike('description', 'Minifig Torso with Arms %');
                     })
                     ->whereIn('part_status', [PartStatus::AwaitingAdminReview, PartStatus::Needs2MoreVotes, PartStatus::Needs1MoreVote])
-                    ->whereDoesntHave('descendants', function (Builder $q) {
-                        $q->whereIn('part_status', [PartStatus::AwaitingAdminReview, PartStatus::Needs2MoreVotes, PartStatus::Needs1MoreVote, PartStatus::ErrorsFound]);
-                    })
+                    ->whereNotIn('id', Part::idsUsing($uncertifiedParts))
             )
             ->defaultSort('created_at', 'asc')
             ->heading('Torso/Sticker Shortcuts For Admin')

@@ -14,25 +14,16 @@ class PartsReadyForUserTable extends BasicTable
 {
     public function table(Table $table): Table
     {
+        $votableParts = Part::whereIn('part_status', [PartStatus::Needs1MoreVote, PartStatus::Needs2MoreVotes])
+            ->whereDoesntHave('votes', fn (Builder $query) => $query->where('user_id', Auth::user()->id));
+
         return $table
             ->query(
                 Part::with('media', 'votes', 'official_part')
                     ->unofficial()
                     ->partsFolderOnly()
-                    ->whereHas(
-                        'descendantsAndSelf',
-                        fn (Builder $query) =>
-                        $query->whereIn('part_status', [
-                            PartStatus::Needs1MoreVote,
-                            PartStatus::Needs2MoreVotes,
-                        ])
-                        ->whereDoesntHave('votes', fn (Builder $v) => $v->where('user_id', Auth::user()->id))
-                    )
-                    ->whereDoesntHave(
-                        'descendantsAndSelf',
-                        fn ($q) =>
-                        $q->where('part_status', PartStatus::ErrorsFound)
-                    )
+                    ->whereIn('id', Part::idsUsing($votableParts, includeSelf: true))
+                    ->whereNotIn('id', Part::idsUsing(Part::where('part_status', PartStatus::ErrorsFound), includeSelf: true))
             )
             ->defaultSort('created_at', 'asc')
             ->heading('Parts Ready For My Vote')

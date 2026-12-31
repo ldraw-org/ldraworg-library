@@ -33,6 +33,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -286,6 +287,36 @@ class Part extends Model implements HasMedia
                 ->select('id')
                 ->withRecursiveExpression('used_parts', $subparts->union($nestedSubparts), ['id'])
         );
+    }
+
+    /**
+     * The ids of the parts that use, directly or through other parts, one of the given parts, for whereIn() or whereNotIn().
+     *
+     * Walks up once from the given parts. Checking the descendants of each part (e.g. whereHas('descendants')) runs a
+     * recursive query for every row.
+     *
+     * @param Builder<Part> $parts
+     * @param bool $includeSelf whether to include the given parts themselves
+     */
+    public static function idsUsing(Builder $parts, bool $includeSelf = false): QueryBuilder
+    {
+        // Not $parts' model: the graph relations point their model's table at the recursive expression
+        $part = new self();
+        $pivotTable = $part->getPivotTableName();
+        $partIds = $parts->toBase()->select($part->getQualifiedKeyName());
+
+        $users = $includeSelf
+            ? $partIds
+            : DB::table($pivotTable)
+                ->select($part->getQualifiedParentKeyName())
+                ->whereIn($part->getQualifiedChildKeyName(), $partIds);
+        $indirectUsers = DB::table($pivotTable)
+            ->join('using_parts', 'using_parts.id', '=', $part->getQualifiedChildKeyName())
+            ->select($part->getQualifiedParentKeyName());
+
+        return DB::table('using_parts')
+            ->select('id')
+            ->withRecursiveExpression('using_parts', $users->union($indirectUsers), ['id']);
     }
 
     /**

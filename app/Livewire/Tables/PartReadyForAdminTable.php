@@ -16,7 +16,7 @@ class PartReadyForAdminTable extends BasicTable
                 Part::with(['votes', 'official_part'])
                     ->partsFolderOnly()
                     ->where('ready_for_admin', true)
-                    ->whereNotIn('part_status', [PartStatus::Certified, PartStatus::Official])
+                    ->where('part_status', PartStatus::AwaitingAdminReview)
             )
             ->defaultSort('created_at', 'asc')
             ->heading('Parts Ready For Admin')
