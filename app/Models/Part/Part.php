@@ -686,18 +686,19 @@ class Part extends Model implements HasMedia
         }
         $old_sort = $this->part_status;
         $data = $this->voteTypeCount();
+        $certifications = $data[VoteType::Certify->value] + $data[VoteType::AdminReview->value];
 
-        if ($data[VoteType::Hold->value] != 0) {
-            $this->part_status = PartStatus::ErrorsFound;
-        } elseif (($data[VoteType::Certify->value] + $data[VoteType::AdminReview->value] < 1) && $data[VoteType::AdminFastTrack->value] == 0) {
-            $this->part_status = PartStatus::Needs2MoreVotes;
-        } elseif (($data[VoteType::Certify->value] + $data[VoteType::AdminReview->value] < 2) && $data[VoteType::AdminFastTrack->value] == 0) {
-            $this->part_status = PartStatus::Needs1MoreVote;
-        } elseif ($data[VoteType::AdminFastTrack->value] == 0 && $data[VoteType::AdminReview->value] == 0 && $data[VoteType::Certify->value] >= 2) {
-            $this->part_status = PartStatus::AwaitingAdminReview;
-        } elseif (($data[VoteType::AdminReview->value] > 0 && ($data[VoteType::Certify->value] + $data[VoteType::AdminReview->value]) > 2) || $data[VoteType::AdminFastTrack->value] > 0) {
-            $this->part_status = PartStatus::Certified;
-        }
+        $this->part_status = match (true) {
+            $data[VoteType::Hold->value] > 0 || $this->manual_hold_flag || $this->hasStoredErrors() => PartStatus::ErrorsFound,
+            $data[VoteType::AdminFastTrack->value] > 0 => PartStatus::Certified,
+            $certifications < 1 => PartStatus::Needs2MoreVotes,
+            $certifications < 2 => PartStatus::Needs1MoreVote,
+            $data[VoteType::AdminReview->value] === 0 => PartStatus::AwaitingAdminReview,
+            $certifications > 2 => PartStatus::Certified,
+            // An admin review and a single other certification
+            default => PartStatus::Needs1MoreVote,
+        };
+
         if ($old_sort == PartStatus::Certified && $this->part_status != PartStatus::Certified) {
             $this->marked_for_release = false;
         }

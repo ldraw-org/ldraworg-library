@@ -11,6 +11,7 @@ class Validator
 {
     public function __construct(
         protected PartChecker $partChecker,
+        protected StatusUpdater $statusUpdater,
     ) {
     }
 
@@ -30,6 +31,8 @@ class Validator
             $part->unsetRelation('check_messages');
         }
         $part->can_release = $part->isOfficial() || $part->check_messages->doesntHaveHoldableIssues();
+        // Errors are part of the status, and ready for admin depends on the status
+        $this->statusUpdater->handle(collect([$part]));
         $part->updateReadyForAdmin();
         $part->save();
     }

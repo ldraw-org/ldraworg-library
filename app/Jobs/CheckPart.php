@@ -29,7 +29,7 @@ class CheckPart implements ShouldQueue
 
     public function handle(Validator $validator): void
     {
-        $this->parts->load(['user', 'history', 'body']);
+        $this->parts->load(['user', 'history', 'body', 'votes']);
         $this->parts->each(fn (Part $part) => $validator->checkPart($part));
     }
 }

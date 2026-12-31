@@ -16,6 +16,14 @@ trait HasCheckMessages
         return $this->hasMany(CheckMessage::class, 'part_id', 'id');
     }
 
+    /**
+     * Whether the last check found errors. Reads the database, as a part can have thousands of messages.
+     */
+    public function hasStoredErrors(): bool
+    {
+        return $this->check_messages()->where('check_type', CheckType::Error)->exists();
+    }
+
     #[Scope]
     protected function hasErrors(Builder $query): void
     {
