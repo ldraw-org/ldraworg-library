@@ -66,8 +66,8 @@ it('warns about a different surface', function (string $body, string $message) {
         ->toBe(["Geometry differs from base part 3004.dat: {$message}"]);
     expect($messages->hasHoldableIssues())->toBeFalse();
 })->with([
-    'missing area' => ['4 16 0 0 0 30 0 0 30 24 0 0 24 0', '240 square LDU missing, largest difference near 33.3 16 0'],
-    'extra area' => [PLAIN_FACE . "\n4 16 40 0 0 50 0 0 50 24 0 40 24 0", '240 square LDU extra, largest difference near 43.3 16 0'],
+    'missing area' => ['4 16 0 0 0 30 0 0 30 24 0 0 24 0', '240 square LDU missing, largest difference near 36.7 8 0'],
+    'extra area' => [PLAIN_FACE . "\n4 16 40 0 0 50 0 0 50 24 0 40 24 0", '240 square LDU extra, largest difference near 46.7 8 0'],
     'moved surface' => ['4 16 0 0 1 40 0 1 40 24 1 0 24 1', '960 square LDU missing, 960 square LDU extra, largest difference near 26.7 8 0'],
     'slightly moved surface' => ['4 16 0 0 0.05 40 0 0.05 40 24 0.05 0 24 0.05', 'surfaces are up to 0.1 LDU apart near 26.7 8 0'],
 ]);
@@ -120,4 +120,29 @@ it('rechecks the unofficial patterns of a base part when a subfile only the base
     $checked = Queue::pushed(CheckPart::class)
         ->flatMap(fn (CheckPart $job) => (fn () => $this->parts->pluck('id'))->call($job));
     expect($checked->all())->toBe([$pattern->id]);
+});
+
+it('accepts a long face that is not quite flat, whichever corner comes first', function (string $body) {
+    // The first edge is short and rises 0.001 out of the face's plane
+    $base = geometryPart('parts/3004.dat', "3 16 0 0 0 0.02 0 0.001 200 100 0\n3 16 0 0 0 200 100 0 0 100 0", official: true);
+
+    expect(patternOf($base, $body))->toHaveCheckResult(true, 'PatternMatchesBasePart');
+})->with([
+    'short edge first' => '4 16 0 0 0 0.02 0 0.001 200 100 0 0 100 0',
+    'long edge first' => '4 16 200 100 0 0 100 0 0 0 0 0.02 0 0.001',
+]);
+
+it('compares large parts that nest shared subfiles differently in little memory', function () {
+    $rows = fn (string $line, int $count): string => implode("\n", array_map(fn (int $i): string => sprintf($line, $i), range(1, $count)));
+    $detail = geometryPart('parts/s/3004s01.dat', $rows('4 16 0 %1$d 0 1 %1$d 0 1 %1$d 1 0 %1$d 1', 200), official: true);
+    $group = geometryPart('parts/s/3004s02.dat', $rows('1 16 %d 0 0 1 0 0 0 1 0 0 0 1 s\3004s01.dat', 150), [$detail], official: true);
+    $wrapper = geometryPart('parts/s/3004s03.dat', '1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\3004s02.dat', [$group], official: true);
+    $base = geometryPart('parts/3004.dat', '1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\3004s02.dat', [$group], official: true);
+    // The extra face leaves something to look for among all of the base part's polygons
+    $pattern = patternOf($base, "1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\3004s03.dat\n4 16 0 0 50 40 0 50 40 24 50 0 24 50", [$wrapper]);
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
+
+    expect($pattern)->toHaveCheckResult(PartWarning::WarningBasePartMismatch, 'PatternMatchesBasePart');
+    expect((memory_get_peak_usage() - $before) / 1024 ** 2)->toBeLessThan(10);
 });

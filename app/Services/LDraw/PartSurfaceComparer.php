@@ -14,15 +14,18 @@ use App\Models\Part\Part;
  * @phpstan-type Point array{float, float, float}
  * @phpstan-type Matrix list<float> x, y, z, a to i as in a type 1 line
  * @phpstan-type Reference array{name: string, matrix: Matrix}
- * @phpstan-type Contents array{references: list<Reference>, polygons: list<list<Point>>}
+ * @phpstan-type Contents array{references: list<Reference>, polygons: list<string>} polygons are packed
  */
 class PartSurfaceComparer
 {
     /** Subfile levels followed before the references are taken to be cyclic */
     private const MAX_DEPTH = 20;
 
-    /** Polygons in one part, and comparisons between them, above which comparing would take too long */
+    /** Polygons in one part, and those of them not shared with the other, above which comparing would take too much memory */
     private const MAX_POLYGONS = 200_000;
+    private const MAX_UNSHARED_POLYGONS = 20_000;
+
+    /** Comparisons between polygons, for each distance, above which comparing would take too long */
     private const MAX_STEPS = 20_000_000;
 
     private float $matchDistance;
@@ -33,6 +36,9 @@ class PartSurfaceComparer
 
     /** @var array<string, Contents|null> */
     private array $contents = [];
+
+    /** @var array<string, int|null> */
+    private array $heights = [];
 
     public function __construct()
     {
@@ -61,61 +67,69 @@ class PartSurfaceComparer
             return new SurfaceDifference();
         }
 
-        $steps = self::MAX_STEPS;
-        $full = null;
         $difference = null;
         foreach ([$this->matchDistance, $this->minorDistance] as $distance) {
-            $partSurface = new Surface($partOnly);
-            $baseSurface = new Surface($baseOnly);
-            $extra = $partSurface->outside($baseSurface, $distance, $steps);
-            $missing = $baseSurface->outside($partSurface, $distance, $steps);
-            if ($extra === null || $missing === null) {
+            $steps = self::MAX_STEPS;
+            $extra = $this->unmatched($partOnly, $baseOnly, $baseContents, $distance, $steps);
+            $missing = $extra === null ? null : $this->unmatched($baseOnly, $partOnly, $partContents, $distance, $steps);
+            if ($missing === null) {
                 return null;
             }
 
-            if ($extra !== [] || $missing !== []) {
-                // What was cancelled can still cover the rest, where polygons overlap
-                $full ??= $this->fullSurfaces($partContents, $baseContents);
-                if ($full === null) {
-                    return null;
-                }
-                $extra = $this->surfaceOf($extra)->outside($full[1], $distance, $steps);
-                $missing = $this->surfaceOf($missing)->outside($full[0], $distance, $steps);
-                if ($extra === null || $missing === null) {
-                    return null;
-                }
-            }
-
-            if ($extra === [] && $missing === []) {
+            if ($extra['largest'] === null && $missing['largest'] === null) {
                 return $difference === null
                     ? new SurfaceDifference()
                     : new SurfaceDifference($difference->missingArea, $difference->extraArea, $difference->location, true);
             }
-            $difference = $this->difference($missing, $extra);
+
+            $largest = $missing['largestArea'] >= $extra['largestArea'] ? $missing['largest'] : $extra['largest'];
+            $difference = new SurfaceDifference(
+                $missing['area'],
+                $extra['area'],
+                array_map(fn (int $axis): float => array_sum(array_column($largest, $axis)) / count($largest), [0, 1, 2]),
+            );
         }
 
         return $difference;
     }
 
     /**
-     * @param list<array{points: list<Point>, area: float}> $missing
-     * @param list<array{points: list<Point>, area: float}> $extra
+     * What the other part's surface does not have of the polygons.
+     *
+     * @param list<string> $polygons
+     * @param list<string> $otherPolygons the other part's polygons after dropping shared ones
+     * @param Contents $otherContents
+     * @return array{area: float, largestArea: float, largest: list<Point>|null}|null null when it would take too much
      */
-    private function difference(array $missing, array $extra): SurfaceDifference
+    private function unmatched(array $polygons, array $otherPolygons, array $otherContents, float $distance, int &$steps): ?array
     {
-        $largest = null;
-        foreach ([...$missing, ...$extra] as $piece) {
-            if ($largest === null || $piece['area'] > $largest['area']) {
-                $largest = $piece;
+        if (count($polygons) > self::MAX_UNSHARED_POLYGONS) {
+            return null;
+        }
+
+        $pieces = (new Surface($this->unpackAll($polygons)))->outside($this->unpackAll($otherPolygons), $distance, $steps);
+        if ($pieces === null || count($pieces) > self::MAX_UNSHARED_POLYGONS) {
+            return null;
+        }
+
+        // Shared polygons can still cover the rest, where polygons overlap
+        $surface = $this->surfaceOf($pieces);
+        unset($pieces);
+        $pieces = $surface->outside($this->allPolygons($otherContents), $distance, $steps);
+        if ($pieces === null) {
+            return null;
+        }
+
+        $unmatched = ['area' => 0.0, 'largestArea' => 0.0, 'largest' => null];
+        foreach ($pieces as ['points' => $points, 'area' => $area]) {
+            $unmatched['area'] += $area;
+            if ($area > $unmatched['largestArea']) {
+                $unmatched['largestArea'] = $area;
+                $unmatched['largest'] = $points;
             }
         }
-        $corners = count($largest['points']);
 
-        return new SurfaceDifference(
-            array_sum(array_column($missing, 'area')),
-            array_sum(array_column($extra, 'area')),
-            array_map(fn (int $axis): float => array_sum(array_column($largest['points'], $axis)) / $corners, [0, 1, 2]),
-        );
+        return $unmatched;
     }
 
     /**
@@ -123,60 +137,101 @@ class PartSurfaceComparer
      */
     private function surfaceOf(array $pieces): Surface
     {
-        $triangles = [];
+        $polygons = [];
         foreach ($pieces as ['points' => $points]) {
             for ($i = 2; $i < count($points); $i++) {
-                $triangles[] = [$points[0], $points[$i - 1], $points[$i]];
+                $polygons[] = [$points[0], $points[$i - 1], $points[$i]];
             }
         }
 
-        return new Surface($triangles);
+        return new Surface($polygons);
     }
 
     /**
-     * @param Contents $partContents
-     * @param Contents $baseContents
-     * @return array{Surface, Surface}|null
+     * Every polygon of the file and its subfiles, one at a time as a large part has more than fit in memory.
+     * The subfiles must have been checked with subfileHeight().
+     *
+     * @param Contents $contents
+     * @param Matrix|null $matrix
+     * @return iterable<list<Point>>
      */
-    private function fullSurfaces(array $partContents, array $baseContents): ?array
+    private function allPolygons(array $contents, ?array $matrix = null): iterable
     {
-        // Nothing cancels against an empty file, so these are all of each part's polygons
-        $empty = ['references' => [], 'polygons' => []];
-        $part = $this->cancelIdentical($partContents, $empty);
-        $base = $this->cancelIdentical($baseContents, $empty);
-
-        return $part === null || $base === null ? null : [new Surface($part[0]), new Surface($base[0])];
+        foreach ($contents['polygons'] as $polygon) {
+            yield $matrix === null ? $this->unpack($polygon) : $this->transformPolygon($matrix, $this->unpack($polygon));
+        }
+        foreach ($contents['references'] as $reference) {
+            yield from $this->allPolygons(
+                $this->subfile($reference['name']),
+                $matrix === null ? $reference['matrix'] : $this->multiply($matrix, $reference['matrix'])
+            );
+        }
     }
 
     /**
-     * The polygons only one of the files has, after dropping the references and polygons they share at each
-     * subfile level. A pattern usually shares most of its subfiles with its base, so few need expanding.
+     * The polygons only one of the files has, after dropping the references and polygons they share. A pattern
+     * usually shares most of its subfiles with its base, so few need expanding.
+     *
+     * The references with the most levels below them are expanded first. The files then have every reference to a
+     * subfile at the same time, however deep each nests it, so shared ones are dropped without being expanded.
      *
      * @param Contents $first
      * @param Contents $second
-     * @return array{list<list<Point>>, list<list<Point>>}|null null when a subfile is missing or there are too many
+     * @return array{list<string>, list<string>}|null null when a subfile is missing or there are too many
      */
     private function cancelIdentical(array $first, array $second): ?array
     {
-        for ($depth = 0; $depth < self::MAX_DEPTH; $depth++) {
+        $height = 0;
+        foreach ([...$first['references'], ...$second['references']] as $reference) {
+            $referenceHeight = $this->subfileHeight($reference['name']);
+            if ($referenceHeight === null) {
+                return null;
+            }
+            $height = max($height, $referenceHeight);
+        }
+
+        for (; $height > 0; $height--) {
             [$first['references'], $second['references']] = $this->withoutShared(
                 $first['references'],
                 $second['references'],
                 fn (array $reference): string => $reference['name'] . ' ' . $this->pointKey($reference['matrix'])
             );
-
-            if ($first['references'] === [] && $second['references'] === []) {
-                return $this->withoutShared($first['polygons'], $second['polygons'], $this->polygonKey(...));
-            }
-
-            $first = $this->expand($first);
-            $second = $this->expand($second);
+            $first = $this->expand($first, $height);
+            $second = $this->expand($second, $height);
             if ($first === null || $second === null) {
                 return null;
             }
         }
 
-        return null;
+        return $this->withoutShared($first['polygons'], $second['polygons'], $this->polygonKey(...));
+    }
+
+    /**
+     * The levels of files from the subfile down, 1 when it references none.
+     *
+     * @return int|null null when a file is missing or the references are cyclic
+     */
+    private function subfileHeight(string $name, int $depth = 1): ?int
+    {
+        if (array_key_exists($name, $this->heights)) {
+            return $this->heights[$name];
+        }
+
+        $file = $this->subfile($name);
+        if ($file === null || $depth > self::MAX_DEPTH) {
+            return $this->heights[$name] = null;
+        }
+
+        $height = 1;
+        foreach ($file['references'] as $reference) {
+            $below = $this->subfileHeight($reference['name'], $depth + 1);
+            if ($below === null) {
+                return $this->heights[$name] = null;
+            }
+            $height = max($height, $below + 1);
+        }
+
+        return $this->heights[$name] = $height;
     }
 
     /**
@@ -192,47 +247,63 @@ class PartSurfaceComparer
             return [$first, $second];
         }
 
-        $byKey = [];
-        foreach ($second as $id => $item) {
-            $byKey[$key($item)][] = $id;
+        // Counts by the hash of the key take a fraction of the memory the keys would
+        $hash = fn (mixed $item): int => unpack('q', hash('xxh3', $key($item), true))[1];
+        $unmatched = [];
+        foreach ($second as $item) {
+            $itemHash = $hash($item);
+            $unmatched[$itemHash] = ($unmatched[$itemHash] ?? 0) + 1;
         }
         $firstOnly = [];
+        $shared = [];
         foreach ($first as $item) {
-            $itemKey = $key($item);
-            if (empty($byKey[$itemKey])) {
-                $firstOnly[] = $item;
+            $itemHash = $hash($item);
+            if (($unmatched[$itemHash] ?? 0) > 0) {
+                $unmatched[$itemHash]--;
+                $shared[$itemHash] = ($shared[$itemHash] ?? 0) + 1;
             } else {
-                unset($second[array_pop($byKey[$itemKey])]);
+                $firstOnly[] = $item;
+            }
+        }
+        $secondOnly = [];
+        foreach ($second as $item) {
+            $itemHash = $hash($item);
+            if (($shared[$itemHash] ?? 0) > 0) {
+                $shared[$itemHash]--;
+            } else {
+                $secondOnly[] = $item;
             }
         }
 
-        return [$firstOnly, array_values($second)];
+        return [$firstOnly, $secondOnly];
     }
 
     /**
-     * Replaces each reference by the contents of its file.
+     * Replaces each reference to a subfile of the height by the contents of the subfile.
      *
      * @param Contents $contents
-     * @return Contents|null
+     * @return Contents|null null when there are too many polygons
      */
-    private function expand(array $contents): ?array
+    private function expand(array $contents, int $height): ?array
     {
         $references = [];
         $polygons = $contents['polygons'];
-        foreach ($contents['references'] as ['name' => $name, 'matrix' => $matrix]) {
+        foreach ($contents['references'] as $reference) {
+            ['name' => $name, 'matrix' => $matrix] = $reference;
+            if ($this->subfileHeight($name) !== $height) {
+                $references[] = $reference;
+                continue;
+            }
+
             $file = $this->subfile($name);
-            if ($file === null || count($polygons) + count($references) > self::MAX_POLYGONS) {
+            if (count($polygons) + count($file['polygons']) + count($references) + count($file['references']) > self::MAX_POLYGONS) {
                 return null;
             }
-            foreach ($file['references'] as $reference) {
-                $references[] = ['name' => $reference['name'], 'matrix' => $this->multiply($matrix, $reference['matrix'])];
+            foreach ($file['references'] as $nested) {
+                $references[] = ['name' => $nested['name'], 'matrix' => $this->multiply($matrix, $nested['matrix'])];
             }
-            foreach ($file['polygons'] as $points) {
-                $polygon = [];
-                foreach ($points as $point) {
-                    $polygon[] = $this->transform($matrix, $point);
-                }
-                $polygons[] = $polygon;
+            foreach ($file['polygons'] as $polygon) {
+                $polygons[] = $this->pack($this->transformPolygon($matrix, $this->unpack($polygon)));
             }
         }
 
@@ -242,6 +313,7 @@ class PartSurfaceComparer
     private function loadSubfiles(Part $part, Part $base): void
     {
         $this->contents = [];
+        $this->heights = [];
         $this->bodies = Part::query()
             ->select(['id', 'filename'])
             ->with('body')
@@ -294,11 +366,40 @@ class PartSurfaceComparer
                     ];
                 }
             } elseif (count($values) >= 2 + 3 * (int) $type) {
-                $polygons[] = array_chunk(array_map(floatval(...), array_slice($values, 2, 3 * (int) $type)), 3);
+                $polygons[] = pack('d*', ...array_map(floatval(...), array_slice($values, 2, 3 * (int) $type)));
             }
         }
 
         return ['references' => $references, 'polygons' => $polygons];
+    }
+
+    /**
+     * The polygon as a string, which takes about a seventh of the memory.
+     *
+     * @param list<Point> $points
+     */
+    private function pack(array $points): string
+    {
+        return pack('d*', ...array_merge(...$points));
+    }
+
+    /**
+     * @return list<Point>
+     */
+    private function unpack(string $polygon): array
+    {
+        return array_chunk(unpack('d*', $polygon), 3);
+    }
+
+    /**
+     * @param list<string> $polygons
+     * @return iterable<list<Point>>
+     */
+    private function unpackAll(array $polygons): iterable
+    {
+        foreach ($polygons as $polygon) {
+            yield $this->unpack($polygon);
+        }
     }
 
     /**
@@ -316,15 +417,28 @@ class PartSurfaceComparer
 
     /**
      * The same for polygons with the same corners, whichever comes first and whichever way they face.
-     *
-     * @param list<Point> $points
      */
-    private function polygonKey(array $points): string
+    private function polygonKey(string $polygon): string
     {
-        $keys = array_map($this->pointKey(...), $points);
+        $keys = array_map($this->pointKey(...), $this->unpack($polygon));
         sort($keys);
 
         return implode('/', $keys);
+    }
+
+    /**
+     * @param Matrix $matrix
+     * @param list<Point> $polygon
+     * @return list<Point>
+     */
+    private function transformPolygon(array $matrix, array $polygon): array
+    {
+        $transformed = [];
+        foreach ($polygon as $point) {
+            $transformed[] = $this->transform($matrix, $point);
+        }
+
+        return $transformed;
     }
 
     /**

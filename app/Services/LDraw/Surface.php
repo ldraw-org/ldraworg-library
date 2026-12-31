@@ -9,7 +9,7 @@ namespace App\Services\LDraw;
  * @phpstan-type Point array{float, float, float}
  * @phpstan-type Point2d array{float, float}
  * @phpstan-type Piece array{list<Point2d>, float, float, float, float} its corners, min x, min y, max x, max y
- * @phpstan-type Face array{points: list<Point>, normal: Point, min: Point, max: Point}
+ * @phpstan-type Face array{points: list<Point>, normal: Point, bounds: list<float>} bounds are min x, y, z, max x, y, z
  */
 class Surface
 {
@@ -42,61 +42,72 @@ class Surface
     private int $columns = 1;
 
     /**
-     * @param list<list<Point>> $polygons
+     * @param iterable<list<Point>> $polygons
      */
-    public function __construct(array $polygons)
+    public function __construct(iterable $polygons)
     {
         foreach ($polygons as $points) {
-            foreach ($this->flatConvexPolygons($points) as $polygon) {
-                $normal = $this->normal($polygon);
-                if ($normal === null) {
-                    continue;
-                }
-                [$xs, $ys, $zs] = [array_column($polygon, 0), array_column($polygon, 1), array_column($polygon, 2)];
-                $this->faces[] = [
-                    'points' => $polygon,
-                    'normal' => $normal,
-                    'min' => [min($xs), min($ys), min($zs)],
-                    'max' => [max($xs), max($ys), max($zs)],
-                ];
-            }
+            array_push($this->faces, ...$this->facesOf($points));
         }
 
         $this->buildGrid();
     }
 
     /**
-     * The pieces of this surface further than the tolerance from the other one. Pieces no wider than
+     * The pieces of this surface further than the tolerance from all of the polygons. Pieces no wider than
      * the tolerance are ignored.
      *
-     * @param int $steps the comparisons of a piece with a face still allowed, reduced by the number made
+     * The polygons are read one at a time, so a generator keeps those of a large part out of memory.
+     *
+     * @param iterable<list<Point>> $polygons
+     * @param int $steps the comparisons still allowed, reduced by the number made
      * @return list<array{points: list<Point>, area: float}>|null null when the steps ran out
      */
-    public function outside(Surface $other, float $tolerance, int &$steps): ?array
+    public function outside(iterable $polygons, float $tolerance, int &$steps): ?array
     {
+        if ($this->faces === []) {
+            return [];
+        }
+
+        // Faces are left out once covered. One missing from $cut is still whole.
+        $uncovered = $this->faces;
+        $cut = [];
+        foreach ($polygons as $polygon) {
+            if (--$steps < 0) {
+                return null;
+            }
+            foreach ($this->facesOf($polygon) as $cover) {
+                foreach ($this->facesNear($cover, $tolerance) as $id) {
+                    if (! isset($uncovered[$id])) {
+                        continue;
+                    }
+                    $face = $uncovered[$id];
+                    [$across, $up] = $this->axesOf($face);
+                    $whole = $this->piece($this->project($face['points'], $face['points'][0], $across, $up));
+                    $pieces = $cut[$id] ?? [$whole];
+                    $steps -= count($pieces);
+                    if ($steps < 0) {
+                        return null;
+                    }
+
+                    $pieces = $this->uncovered($pieces, $cover, $face, $across, $up, $tolerance);
+                    if ($pieces === []) {
+                        unset($uncovered[$id], $cut[$id]);
+                    } elseif ($pieces !== [$whole]) {
+                        $cut[$id] = $pieces;
+                    }
+                }
+            }
+            if ($uncovered === []) {
+                return [];
+            }
+        }
+
         $outside = [];
-
-        foreach ($this->faces as $face) {
+        foreach ($uncovered as $id => $face) {
             $origin = $face['points'][0];
-            $across = $this->unit($this->subtract($face['points'][1], $origin));
-            if ($across === null) {
-                continue;
-            }
-            $up = $this->cross($face['normal'], $across);
-            $pieces = [$this->piece($this->project($face['points'], $origin, $across, $up))];
-
-            foreach ($other->facesNear($face, $tolerance) as $cover) {
-                $steps -= count($pieces);
-                if ($steps < 0) {
-                    return null;
-                }
-                $pieces = $this->uncovered($pieces, $cover, $face, $across, $up, $tolerance);
-                if ($pieces === []) {
-                    break;
-                }
-            }
-
-            foreach ($pieces as [$piece]) {
+            [$across, $up] = $this->axesOf($face);
+            foreach ($cut[$id] ?? [$this->piece($this->project($face['points'], $origin, $across, $up))] as [$piece]) {
                 [$area, $width] = $this->areaAndWidth($piece);
                 if ($width > $tolerance) {
                     $outside[] = [
@@ -115,6 +126,59 @@ class Surface
         }
 
         return $outside;
+    }
+
+    /**
+     * The polygon as flat convex faces, leaving out any without an area.
+     *
+     * @param list<Point> $points
+     * @return list<Face>
+     */
+    private function facesOf(array $points): array
+    {
+        $faces = [];
+        foreach ($this->flatConvexPolygons($points) as $polygon) {
+            $normal = $this->normal($polygon);
+            if ($normal === null) {
+                continue;
+            }
+            [$xs, $ys, $zs] = [array_column($polygon, 0), array_column($polygon, 1), array_column($polygon, 2)];
+            $faces[] = [
+                'points' => $polygon,
+                'normal' => $normal,
+                'bounds' => [min($xs), min($ys), min($zs), max($xs), max($ys), max($zs)],
+            ];
+        }
+
+        return $faces;
+    }
+
+    /**
+     * The directions of x and y in 2D pieces of the face.
+     *
+     * @param Face $face
+     * @return array{Point, Point}
+     */
+    private function axesOf(array $face): array
+    {
+        $longest = [0.0, 0.0, 0.0];
+        $from = $face['points'][count($face['points']) - 1];
+        foreach ($face['points'] as $to) {
+            $edge = $this->subtract($to, $from);
+            if ($this->dot($edge, $edge) > $this->dot($longest, $longest)) {
+                $longest = $edge;
+            }
+            $from = $to;
+        }
+        // A quad that is not quite flat has edges at a slight angle to its plane, which adds up across a long face
+        $rise = $this->dot($longest, $face['normal']);
+        $across = $this->unit([
+            $longest[0] - $rise * $face['normal'][0],
+            $longest[1] - $rise * $face['normal'][1],
+            $longest[2] - $rise * $face['normal'][2],
+        ]);
+
+        return [$across, $this->cross($face['normal'], $across)];
     }
 
     /**
@@ -197,29 +261,28 @@ class Surface
     }
 
     /**
-     * The faces whose bounds are within the distance of the face's.
+     * The ids of the faces whose bounds are within the distance of the face's.
      *
      * @param Face $face
-     * @return iterable<Face>
+     * @return iterable<int>
      */
     private function facesNear(array $face, float $distance): iterable
     {
-        [$minX, $minY, $minZ] = $face['min'];
-        [$maxX, $maxY, $maxZ] = $face['max'];
+        [$minX, $minY, $minZ, $maxX, $maxY, $maxZ] = $face['bounds'];
         $seen = [];
 
-        foreach ($this->cells($face['min'], $face['max'], $distance) as $cell) {
+        foreach ($this->cells($face['bounds'], $distance) as $cell) {
             foreach ($this->grid[$cell] ?? [] as $id) {
                 if (isset($seen[$id])) {
                     continue;
                 }
                 $seen[$id] = true;
-                $near = $this->faces[$id];
-                if ($near['min'][0] <= $maxX + $distance && $near['max'][0] >= $minX - $distance
-                    && $near['min'][1] <= $maxY + $distance && $near['max'][1] >= $minY - $distance
-                    && $near['min'][2] <= $maxZ + $distance && $near['max'][2] >= $minZ - $distance
+                $near = $this->faces[$id]['bounds'];
+                if ($near[0] <= $maxX + $distance && $near[3] >= $minX - $distance
+                    && $near[1] <= $maxY + $distance && $near[4] >= $minY - $distance
+                    && $near[2] <= $maxZ + $distance && $near[5] >= $minZ - $distance
                 ) {
-                    yield $near;
+                    yield $id;
                 }
             }
         }
@@ -231,13 +294,12 @@ class Surface
             return;
         }
 
-        $mins = array_column($this->faces, 'min');
-        $maxes = array_column($this->faces, 'max');
+        $bounds = array_column($this->faces, 'bounds');
         $starts = [];
         $lengths = [];
         foreach ([0, 1, 2] as $axis) {
-            $starts[$axis] = min(array_column($mins, $axis));
-            $lengths[$axis] = max(array_column($maxes, $axis)) - $starts[$axis];
+            $starts[$axis] = min(array_column($bounds, $axis));
+            $lengths[$axis] = max(array_column($bounds, $axis + 3)) - $starts[$axis];
         }
         // The grid covers the two longest axes
         arsort($lengths);
@@ -249,24 +311,23 @@ class Surface
         }
 
         foreach ($this->faces as $id => $face) {
-            foreach ($this->cells($face['min'], $face['max'], 0.0) as $cell) {
+            foreach ($this->cells($face['bounds'], 0.0) as $cell) {
                 $this->grid[$cell][] = $id;
             }
         }
     }
 
     /**
-     * @param Point $min
-     * @param Point $max
+     * @param list<float> $bounds
      * @return list<int>
      */
-    private function cells(array $min, array $max, float $margin): array
+    private function cells(array $bounds, float $margin): array
     {
         $ranges = [];
         foreach ($this->axes as $i => $axis) {
             $ranges[$i] = [
-                $this->cellIndex($min[$axis] - $margin, $i),
-                $this->cellIndex($max[$axis] + $margin, $i),
+                $this->cellIndex($bounds[$axis] - $margin, $i),
+                $this->cellIndex($bounds[$axis + 3] + $margin, $i),
             ];
         }
 

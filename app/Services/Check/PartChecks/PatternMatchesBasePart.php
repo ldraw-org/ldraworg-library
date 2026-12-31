@@ -32,7 +32,8 @@ class PatternMatchesBasePart extends BaseCheck
             return;
         }
 
-        $base = $part->base_part;
+        // Not the property, which would keep the base part and its body with the part for as long as a job holds it
+        $base = $part->base_part()->first();
         if ($part->isUnofficial()) {
             $base = $base?->unofficial_part ?? $base;
         }
