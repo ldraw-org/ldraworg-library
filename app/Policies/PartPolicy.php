@@ -64,6 +64,14 @@ class PartPolicy
         return $user->can(Permission::PartFlagError);
     }
 
+    /**
+     * Dismissing or restoring a warning, which does not change the part itself.
+     */
+    public function dismissWarning(User $user, Part $part): bool
+    {
+        return $user->can(Permission::PartWarningDismiss);
+    }
+
     public function delete(User $user, Part $part)
     {
         return !$this->settings->tracker_locked &&

@@ -2,6 +2,7 @@
 
 use App\Enums\EventType;
 use App\Enums\PartStatus;
+use App\Enums\Permission;
 use App\Enums\VoteType;
 use App\Livewire\Part\Show;
 use App\Models\Part\Part;
@@ -92,4 +93,53 @@ it('lists the lines, subfiles and missing files behind the issues', function () 
         ->assertSee('Line 12: 1 16 0.123456')
         ->assertSee("{$subpart->filename} (Needs 2 More Votes)")
         ->assertSee('s/missing01.dat');
+});
+
+it('lets a user with the permission dismiss a warning and restore it', function () {
+    $user = User::factory()->create();
+    $user->givePermissionTo(Permission::PartWarningDismiss);
+    $part = partWithChecks([PartWarning::WarningStickerColor, PartWarning::WarningLicense]);
+
+    $page = Livewire::actingAs($user)->test(Show::class, ['part' => $part])
+        ->assertSeeHtml("dismissWarning('warning.stickercolor')")
+        ->assertDontSeeHtml("dismissWarning('warning.license')")
+        ->call('dismissWarning', PartWarning::WarningStickerColor->value)
+        ->assertSee('1 dismissed warning')
+        ->assertSee(PartWarning::WarningStickerColor->message())
+        ->assertSeeHtml("restoreWarning('warning.stickercolor')");
+
+    $summary = new StatusSummary($part->fresh());
+    expect($summary->issues->pluck('key')->all())->toBe([PartWarning::WarningLicense->value])
+        ->and($summary->count)->toBe('1 warning')
+        ->and($summary->dismissedWarnings->pluck('key')->all())->toBe([PartWarning::WarningStickerColor->value]);
+
+    $page->call('restoreWarning', PartWarning::WarningStickerColor->value)
+        ->assertDontSee('1 dismissed warning');
+    expect((new StatusSummary($part->fresh()))->dismissedWarnings)->toBeEmpty();
+});
+
+it('shows dismissed warnings without the permission but does not let the user change them', function (string $action, bool $isDismissed) {
+    $part = partWithChecks([]);
+    $message = $part->check_messages()->create(['check' => PartWarning::WarningStickerColor, 'admin_override' => $isDismissed]);
+
+    Livewire::actingAs(User::factory()->create())->test(Show::class, ['part' => $part])
+        ->assertSee(PartWarning::WarningStickerColor->message())
+        ->assertDontSeeHtml("{$action}('")
+        ->call($action, PartWarning::WarningStickerColor->value)
+        ->assertForbidden();
+
+    expect($message->fresh()->admin_override)->toBe($isDismissed);
+})->with([
+    'dismiss' => ['dismissWarning', false],
+    'restore' => ['restoreWarning', true],
+]);
+
+it('does not let even a Super Admin dismiss a warning that is not dismissable', function () {
+    $part = partWithChecks([PartWarning::WarningLicense]);
+
+    Livewire::actingAs(User::firstWhere('name', 'admin'))->test(Show::class, ['part' => $part])
+        ->call('dismissWarning', PartWarning::WarningLicense->value)
+        ->assertForbidden();
+
+    expect($part->check_messages()->dismissed()->exists())->toBeFalse();
 });

@@ -88,7 +88,7 @@ class Create extends Component implements HasSchemas, HasTable, HasActions
                             ->grow(false)
                             ->label('Status'),
                         TextColumn::make('part_check')
-                            ->state(fn (Part $part) => $part->check_messages->unique('check')->map->message())
+                            ->state(fn (Part $part) => $part->check_messages->withoutDismissed()->unique('check')->map->message())
                             ->listWithLineBreaks()
                             ->alignment(Alignment::End),
                     ])->alignment(Alignment::End),
@@ -97,7 +97,7 @@ class Create extends Component implements HasSchemas, HasTable, HasActions
             ->recordClasses(function (Part $p) {
                 if ($p->check_messages->hasHoldableIssues() || $p->manual_hold_flag === true) {
                     return '!bg-red-300';
-                } elseif ($p->check_messages->hasWarnings()) {
+                } elseif ($p->check_messages->withoutDismissed()->hasWarnings()) {
                     return '!bg-orange-300';
                 }
                 return null;

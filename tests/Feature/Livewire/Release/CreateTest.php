@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Permission;
+use App\Enums\PartStatus;
 use App\Enums\ReleaseStage;
 use App\Jobs\BackupDatabaseOnly;
 use App\Jobs\MakePartRelease;
@@ -8,9 +9,11 @@ use App\Jobs\SyncRebrickableData;
 use App\Livewire\Release\Create;
 use App\Livewire\Release\Progress;
 use App\Models\Part\PartRelease;
+use App\Models\Part\Part;
 use App\Models\Part\PartReleaseRun;
 use App\Models\User;
 use App\Services\Part\Release\ReleaseProgress;
+use App\Services\Check\Enums\PartWarning;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
@@ -169,4 +172,16 @@ it('lets a stalled release be cleared but not one still making progress', functi
         ->assertSee('No progress for over 2 hours')
         ->call('clearLockout');
     expect($run->fresh())->toBeNull();
+});
+
+it('leaves dismissed warnings out of the parts to release', function () {
+    $releaser = User::factory()->create();
+    $releaser->givePermissionTo(Permission::PartReleaseCreate->value);
+    $part = Part::factory()->unofficial()->create(['part_status' => PartStatus::Certified]);
+    $part->check_messages()->create(['check' => PartWarning::WarningStickerColor, 'admin_override' => true]);
+
+    Livewire::actingAs($releaser)->test(Create::class)
+        ->assertCanSeeTableRecords([$part])
+        ->assertDontSee(PartWarning::WarningStickerColor->message())
+        ->assertDontSeeHtml('!bg-orange-300');
 });

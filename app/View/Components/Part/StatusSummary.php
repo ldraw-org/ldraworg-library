@@ -2,6 +2,7 @@
 
 namespace App\View\Components\Part;
 
+use App\Collections\CheckMessageCollection;
 use App\Enums\LibraryIcon;
 use App\Enums\VoteType;
 use App\Models\Part\Part;
@@ -11,17 +12,20 @@ use App\Services\Check\Enums\PartAutomatedHold;
 use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\View\Component;
 
 /**
- * The holds, errors and warnings on a part, one row each, under a heading that counts them.
+ * The holds, errors and warnings on a part, one row each, under a heading that counts them. Dismissed
+ * warnings are not counted and are listed on their own.
  *
  * @phpstan-type Issue array{
  *     key: string,
  *     label: string,
  *     icon: LibraryIcon,
  *     isWarning: bool,
+ *     isDismissable: bool,
  *     text: string,
  *     linkText: ?string,
  *     url: ?string,
@@ -34,6 +38,9 @@ class StatusSummary extends Component
 {
     /** @var Collection<int, Issue> */
     public readonly Collection $issues;
+    /** @var Collection<int, Issue> */
+    public readonly Collection $dismissedWarnings;
+    public readonly bool $canDismissWarnings;
     public readonly bool $hasBlockingIssues;
     public readonly string $count;
     public readonly string $heading;
@@ -41,13 +48,16 @@ class StatusSummary extends Component
 
     public function __construct(public Part $part)
     {
+        $messages = $part->check_messages->withoutDismissed();
         $this->issues = collect([
             ...$this->voteHolds(),
             ...$this->adminHold(),
-            ...$this->checkIssues(CheckType::Error),
-            ...$this->checkIssues(CheckType::TrackerHold),
-            ...$this->checkIssues(CheckType::Warning),
+            ...$this->checkIssues($messages, CheckType::Error),
+            ...$this->checkIssues($messages, CheckType::TrackerHold),
+            ...$this->checkIssues($messages, CheckType::Warning),
         ]);
+        $this->dismissedWarnings = collect($this->checkIssues($part->check_messages->dismissed(), CheckType::Warning));
+        $this->canDismissWarnings = Auth::user()?->can('dismissWarning', $part) ?? false;
 
         $blockingCount = $this->issues->where('isWarning', false)->count();
         $this->hasBlockingIssues = $blockingCount > 0;
@@ -67,7 +77,7 @@ class StatusSummary extends Component
 
     public function shouldRender(): bool
     {
-        return $this->issues->isNotEmpty();
+        return $this->issues->isNotEmpty() || $this->dismissedWarnings->isNotEmpty();
     }
 
     public function render(): View|Closure|string
@@ -112,7 +122,7 @@ class StatusSummary extends Component
     }
 
     /** @return list<Issue> */
-    private function checkIssues(CheckType $type): array
+    private function checkIssues(CheckMessageCollection $messages, CheckType $type): array
     {
         $label = match ($type) {
             CheckType::Error => 'Error',
@@ -124,7 +134,7 @@ class StatusSummary extends Component
             CheckType::TrackerHold => LibraryIcon::AutomatedHold,
             CheckType::Warning => LibraryIcon::Alert,
         };
-        $checks = $this->part->check_messages->messageArray()->get($type->value)['checks'] ?? [];
+        $checks = $messages->messageArray()->get($type->value)['checks'] ?? [];
 
         return collect($checks)
             ->map(fn (array $item): array => $this->issue(
@@ -133,6 +143,7 @@ class StatusSummary extends Component
                 $item['check']->isMultiLine() ? $item['check']->multiLineHeader() : $item['message'],
                 $icon,
                 $type === CheckType::Warning,
+                $item['check']->isDismissable(),
                 ...match ($item['check']) {
                     PartAutomatedHold::TrackerHasUncertifiedSubfiles => [
                         'linkText' => 'View subfiles',
@@ -166,13 +177,14 @@ class StatusSummary extends Component
         string $text,
         LibraryIcon $icon = LibraryIcon::Issue,
         bool $isWarning = false,
+        bool $isDismissable = false,
         ?string $linkText = null,
         ?string $url = null,
         array $lines = [],
         int $moreLines = 0,
         iterable $parts = [],
     ): array {
-        return compact('key', 'label', 'text', 'icon', 'isWarning', 'linkText', 'url', 'lines', 'moreLines', 'parts');
+        return compact('key', 'label', 'text', 'icon', 'isWarning', 'isDismissable', 'linkText', 'url', 'lines', 'moreLines', 'parts');
     }
 
     private function counted(string $noun, int $count): string

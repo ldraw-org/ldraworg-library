@@ -34,6 +34,16 @@ enum PartWarning: string implements CheckItem, HasLabel
         };
     }
 
+    public function isDismissable(): bool
+    {
+        return match ($this) {
+            self::WarningStickerColor,
+            self::WarningDescriptionNumberSpaces,
+            self::WarningBasePartMismatch => true,
+            default => false,
+        };
+    }
+
     public function multiLineHeader(): ?string
     {
         return match($this) {

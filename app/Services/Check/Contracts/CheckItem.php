@@ -10,6 +10,11 @@ interface CheckItem extends \BackedEnum
     public function isMultiLine(): bool;
     public function multiLineHeader(): ?string;
 
+    /**
+     * Whether a user can hide the message on a part it does not apply to.
+     */
+    public function isDismissable(): bool;
+
     public function description(): string;
     public function label(): string;
     /**

@@ -9,7 +9,9 @@ use App\Services\Check\Contracts\CheckItem;
 use App\Services\Check\Enums\CheckType;
 use App\Services\Check\Traits\RendersCheckMessage;
 use Illuminate\Database\Eloquent\Attributes\CollectedBy;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\Unguarded;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +23,15 @@ class CheckMessage extends Model
     use HasPart;
     use HasFactory;
     use RendersCheckMessage;
+
+    /**
+     * admin_override marks a message a user dismissed.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'admin_override' => false,
+    ];
 
     /**
      * @return array{
@@ -43,6 +54,18 @@ class CheckMessage extends Model
         static::saving(function (self $model) {
             $model->check_type = $model->check->type();
         });
+    }
+
+    #[Scope]
+    protected function dismissed(Builder $query): void
+    {
+        $query->where('admin_override', true);
+    }
+
+    #[Scope]
+    protected function withoutDismissed(Builder $query): void
+    {
+        $query->where('admin_override', false);
     }
 
     /**

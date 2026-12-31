@@ -7,6 +7,7 @@ use App\Models\Part\Part;
 use App\Models\User;
 use App\Models\Vote;
 use App\Services\Check\Enums\PartError;
+use App\Services\Check\Enums\PartWarning;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
@@ -310,4 +311,24 @@ it('still applies or groups from the url', function () {
         ->test(PartListTable::class)
         ->assertCountTableRecords(2)
         ->assertCanSeeTableRecords([$cw, $none]);
+});
+
+it('leaves dismissed warnings out of the check filter and lists them with their own', function () {
+    $check = PartWarning::WarningStickerColor;
+    $shown = Part::factory()->create();
+    $shown->check_messages()->create(['check' => $check]);
+    $dismissed = Part::factory()->create();
+    $dismissed->check_messages()->create(['check' => $check, 'admin_override' => true]);
+
+    foreach ([
+        [partListRule('check_messages', 'is', ['values' => [$check->value]]), $shown],
+        [partListRule('check_messages', 'is.inverse', ['values' => [$check->value]]), $dismissed],
+        [partListRule('dismissed_warnings', 'dismissed_warnings'), $dismissed],
+        [partListRule('dismissed_warnings', 'dismissed_warnings.inverse'), $shown],
+    ] as [$rule, $expected]) {
+        Livewire::withQueryParams($rule)
+            ->test(PartListTable::class)
+            ->assertCountTableRecords(1)
+            ->assertCanSeeTableRecords([$expected]);
+    }
 });

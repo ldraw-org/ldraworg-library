@@ -22,6 +22,8 @@ enum Permission: string
     case PartFlagDelete = 'part.flag.delete';
     case PartFlagError = 'part.flag.error';
 
+    case PartWarningDismiss = 'part.warning.dismiss';
+
     case PartComment = 'part.comment';
 
     case PartOwnVoteHold = 'part.own.vote.hold';

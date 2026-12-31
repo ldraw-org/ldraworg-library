@@ -43,6 +43,12 @@ trait HasCheckMessages
     }
 
     #[Scope]
+    protected function hasDismissedWarnings(Builder $query): void
+    {
+        $query->whereHas('check_messages', fn (Builder $q) => $q->dismissed());
+    }
+
+    #[Scope]
     protected function hasMessage(Builder $query, CheckItem|string $error): void
     {
         self::applyMessageFilter($query, $error, useOr: false, negate: false);
@@ -68,7 +74,7 @@ trait HasCheckMessages
 
     private static function hasCheckType(Builder $query, CheckType $type): Builder
     {
-        return $query->whereHas('check_messages', fn (Builder $q) => $q->where('check_type', $type));
+        return $query->whereHas('check_messages', fn (Builder $q) => $q->withoutDismissed()->where('check_type', $type));
     }
 
     private static function applyMessageFilter(
@@ -84,7 +90,7 @@ trait HasCheckMessages
             default           => 'whereHas',
         };
 
-        return $query->{$method}('check_messages', fn (Builder $q) => $q->where('check', $error));
+        return $query->{$method}('check_messages', fn (Builder $q) => $q->withoutDismissed()->where('check', $error));
     }
 
 }

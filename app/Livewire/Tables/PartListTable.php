@@ -276,6 +276,16 @@ class PartListTable extends BasicTable
                             });
                         })
                 ]),
+            Constraint::make('dismissed_warnings')
+                ->icon(LibraryIcon::BooleanConstraint->value)
+                ->operators([
+                    Operator::make('dismissed_warnings')
+                        ->label(fn (bool $isInverse): string => $isInverse ? 'Has no dismissed warnings' : 'Has dismissed warnings')
+                        ->summary('Dismissed warnings')
+                        ->query(fn (Builder $query, bool $isInverse): Builder => $isInverse
+                            ? $query->whereNot(fn (Builder $q) => $q->hasDismissedWarnings())
+                            : $query->hasDismissedWarnings()),
+                ]),
             RelationshipConstraint::make('keywords')
                 ->selectable(
                     IsRelatedToOperator::make()

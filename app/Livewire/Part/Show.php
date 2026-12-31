@@ -7,6 +7,7 @@ use App\Enums\VoteType;
 use App\Filament\Actions\EditHeaderAction;
 use App\Filament\Actions\EditNumberAction;
 use App\Filament\Actions\EditPreviewAction;
+use App\Services\Check\Enums\PartWarning;
 use App\Services\Part\GenerateHeader;
 use App\Services\Part\ImageGenerator;
 use App\Services\Part\RebrickableSync;
@@ -130,6 +131,28 @@ class Show extends Component implements HasSchemas, HasActions
         $vm->castVote($this->part, Auth::user(), $data['vote_type'], $data['comment'] ?? null);
         $this->part->refresh();
         $this->form->fill();
+    }
+
+    // Warning functions
+
+    public function dismissWarning(PartWarning $warning): void
+    {
+        $this->setWarningDismissed($warning, true);
+    }
+
+    public function restoreWarning(PartWarning $warning): void
+    {
+        $this->setWarningDismissed($warning, false);
+    }
+
+    protected function setWarningDismissed(PartWarning $warning, bool $isDismissed): void
+    {
+        $this->authorize('dismissWarning', $this->part);
+        // Not in the policy, which Super Admins bypass
+        abort_unless($warning->isDismissable(), 403);
+
+        $this->part->check_messages()->where('check', $warning)->update(['admin_override' => $isDismissed]);
+        $this->part->unsetRelation('check_messages');
     }
 
     // In line functions

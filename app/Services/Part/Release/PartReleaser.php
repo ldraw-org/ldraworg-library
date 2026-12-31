@@ -160,6 +160,10 @@ class PartReleaser
         $this->generateHeader->updatePartHeader($officialPart);
         $officialPart->save();
 
+        // The recheck after the release replaces these, keeping the warnings dismissed on the fix dismissed
+        $officialPart->check_messages()->delete();
+        $part->check_messages()->update(['part_id' => $officialPart->id]);
+
         PartEvent::where('part_release_id', $release->id)
             ->where('part_id', $part->id)
             ->update(['part_id' => $officialPart->id]);
