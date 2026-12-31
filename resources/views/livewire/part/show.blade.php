@@ -85,27 +85,19 @@
             </div>
         </x-accordion>
     </x-labelled-section>
-    <x-labelled-section>
+    <x-labelled-section padded="0">
         <x-slot name="header">
             Status
         </x-slot>
-        <x-part.status :$part show-status />
-        @if ($part->isUnofficial())
-            <x-vote.list :votes="$part->votes" />
-        @endif
-        @if($part->check_messages->hasIssues())
-            <div class="flex flex-col space space-y-2">
-                <x-message.checks :$part />
-                @if (count($part->missing_parts ?? []) > 0)
-                    <div class="text-md font-bold">Missing Part References:</div>
-                    @foreach($part->missing_parts as $missing)
-                        <div class="text-red-500">{{ $missing }}</div>
-                    @endforeach
-                @endif
-            </div>
-    @endif
+        <x-part.status-summary :$part />
+        <div class="flex flex-col space-y-2 px-4 py-3">
+            @if ($part->isUnofficial())
+                <x-vote.list :votes="$part->votes" />
+            @endif
+            <x-part.status :$part show-status />
+        </div>
     </x-labelled-section>
-    <x-labelled-section>
+    <x-labelled-section id="part-dependencies">
         <x-slot name="header">
             Part Dependencies
         </x-slot>
@@ -145,7 +137,7 @@
                     </x-accordion>
                 @endif
                 @forelse ($part->orderedEvents()->unofficial() as $event)
-                    <x-event.list.item class="p-2" :$event :$part wire:key="part-event-{{$event->id}}" />
+                    <x-event.list.item id="part-event-{{$event->id}}" class="p-2 target:bg-blue-50" :$event :$part wire:key="part-event-{{$event->id}}" />
                 @empty
                     <div>No Events</div>
                 @endforelse
