@@ -26,6 +26,6 @@ class CheckParts extends Command
                 $this->option('official-only') && !$this->option('unofficial-only'),
                 fn (Builder $query) => $query->official()
             )
-            ->chunk(200, fn (Collection $parts) => CheckPart::dispatch($parts)->onQueue('maintenance'));
+            ->chunk(50, fn (Collection $parts) => CheckPart::dispatch($parts)->onQueue('maintenance'));
     }
 }
