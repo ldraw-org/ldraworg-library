@@ -63,3 +63,13 @@ it('refreshes a released part that is not a fix without the parts using it', fun
     expect(checkedPartIds())->toBe([$this->primitive->id]);
     Queue::assertPushedTimes(GeneratePartImage::class, 1);
 });
+
+it('rechecks the patterns of the base parts that use a released fix', function () {
+    Queue::fake([CheckPart::class, GeneratePartImage::class, UpdateRebrickable::class]);
+    $this->unrelated->updateQuietly(['is_pattern' => true, 'base_part_id' => $this->left->id]);
+
+    app(PostReleaseCleanup::class)->handle($this->release, [$this->primitive->id]);
+
+    expect(checkedPartIds())->toContain($this->unrelated->id);
+    Queue::assertPushedTimes(GeneratePartImage::class, 4);
+});

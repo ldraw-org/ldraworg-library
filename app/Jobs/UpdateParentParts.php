@@ -7,6 +7,7 @@ use App\Services\Part\SyncSubparts;
 use App\Services\Part\Validator;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
 use Illuminate\Queue\Attributes\Queue;
@@ -49,5 +50,9 @@ class UpdateParentParts implements ShouldQueue
                 $validator->checkPart($p);
             }
         );
+        // Only the unofficial ones are compared to unofficial geometry
+        Part::unofficial()
+            ->patternsOfPartsUsing(array_filter([$this->part->id, $this->part->official_part?->id]))
+            ->chunkById(200, fn (Collection $patterns) => CheckPart::dispatch($patterns));
     }
 }

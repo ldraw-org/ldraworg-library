@@ -19,6 +19,7 @@ enum PartWarning: string implements CheckItem, HasLabel
     case WarningDescriptionNumberSpaces = 'warning.descriptionnumbers';
     case WarningPreviewInvalid = 'warning.previewinvalid';
     case WarningUnknownNumberReserved = 'warning.unknownnumberreserved';
+    case WarningBasePartMismatch = 'warning.basepartmismatch';
 
     public function type(): CheckType
     {
@@ -51,6 +52,7 @@ enum PartWarning: string implements CheckItem, HasLabel
             self::WarningDescriptionNumberSpaces => 'Number in description may need a leading space',
             self::WarningPreviewInvalid => 'PREVIEW line uses non-standard values, reverting to default',
             self::WarningUnknownNumberReserved => ':value is reserved by :type, check with them before using it',
+            self::WarningBasePartMismatch => 'Geometry differs from base part :type: :value',
         };
     }
 }

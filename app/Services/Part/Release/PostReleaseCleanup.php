@@ -12,6 +12,7 @@ use App\Services\Cache\CacheKey;
 use App\Services\Cache\CacheService;
 use App\Services\Part\SyncSubparts;
 use App\Services\Support\ZipFiles;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 
 class PostReleaseCleanup
@@ -80,7 +81,8 @@ class PostReleaseCleanup
     }
 
     /**
-     * Re-render, recheck and resync every released part, and every part using a fixed one.
+     * Re-render, recheck and resync every released part, and every part using a fixed one. Recheck the patterns
+     * whose base part a fix changed.
      *
      * @param list<int> $fixedIds
      */
@@ -91,6 +93,9 @@ class PostReleaseCleanup
             ->merge($this->partIdsUsing($fixedIds))
             ->unique()
             ->all();
+
+        Part::patternsOfPartsUsing($fixedIds)
+            ->chunkById(200, fn (Collection $patterns) => CheckPart::dispatch($patterns)->onQueue('maintenance'));
 
         foreach (array_chunk($ids, self::REFRESH_CHUNK) as $chunk) {
             Part::whereIn('id', $chunk)->each(function (Part $part): void {

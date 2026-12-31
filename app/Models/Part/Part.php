@@ -320,6 +320,43 @@ class Part extends Model implements HasMedia
     }
 
     /**
+     * The ids of the parts that one of the given parts uses, directly or through other parts, for whereIn().
+     *
+     * @param Builder<Part> $parts
+     */
+    public static function idsUsedBy(Builder $parts): QueryBuilder
+    {
+        // Not $parts' model: the graph relations point their model's table at the recursive expression
+        $part = new self();
+        $pivotTable = $part->getPivotTableName();
+
+        $subparts = DB::table($pivotTable)
+            ->select($part->getQualifiedChildKeyName())
+            ->whereIn($part->getQualifiedParentKeyName(), $parts->toBase()->select($part->getQualifiedKeyName()));
+        $nestedSubparts = DB::table($pivotTable)
+            ->join('used_parts', 'used_parts.id', '=', $part->getQualifiedParentKeyName())
+            ->select($part->getQualifiedChildKeyName());
+
+        return DB::table('used_parts')
+            ->select('id')
+            ->withRecursiveExpression('used_parts', $subparts->union($nestedSubparts), ['id']);
+    }
+
+    /**
+     * The patterned parts whose base part is, or uses, one of the given parts but that do not use one themselves.
+     * Their geometry is compared to the base part's, so they need a recheck when one of the given parts changes.
+     *
+     * @param array<int> $partIds
+     */
+    #[Scope]
+    protected function patternsOfPartsUsing(Builder $query, array $partIds): void
+    {
+        $query->where('is_pattern', true)
+            ->whereIn('base_part_id', self::idsUsing(self::whereKey($partIds), true))
+            ->whereNotIn('id', self::idsUsing(self::whereKey($partIds), true));
+    }
+
+    /**
      * The parts that list the file in missing_parts because they reference it but it did not exist.
      */
     #[Scope]

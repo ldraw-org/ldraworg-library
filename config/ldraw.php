@@ -69,6 +69,10 @@ return [
         'overlap_plane_distance' => 0.001,
         // Depth, in LDU, up to which an overlap is ignored, since rounded coordinates cause slight ones
         'overlap_depth' => 0.01,
+        // Furthest, in LDU, apart that a patterned part's surface and its base part's may be to match
+        'surface_match_distance' => 0.02,
+        // Furthest, in LDU, apart that they may be for the difference to be reported as a minor one
+        'surface_minor_distance' => 0.1,
     ],
 
     // Polygon optimizer limits
