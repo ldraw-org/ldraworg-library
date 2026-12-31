@@ -126,7 +126,7 @@ class UserManagePage extends BasicResourceManagePage
                 ->default(app(LibrarySettings::class)->default_part_license)
                 ->required(),
             Toggle::make('mail_daily_digest')
-                ->label('Receive daily digest of tracked parts')
+                ->label('Receive daily digest of tracked parts and weekly digest of held parts')
                 ->default(true)
                 ->required(),
             Select::make('timezone')
