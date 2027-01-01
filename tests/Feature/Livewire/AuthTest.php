@@ -116,9 +116,11 @@ it('returns to the page the login link was clicked on', function () {
     $user = User::factory()->create(['password' => Hash::make('correct-password')]);
     $page = route('tracker.weekly', ['page' => 2]);
 
-    $this->get(route('tracker.main'))->assertSee(e(route('login', ['redirect' => route('tracker.main')])), false);
+    $this->get($page)
+        ->assertSee('href="' . route('login') . '"', false)
+        ->assertDontSee(route('login') . '?', false);
 
-    Livewire::withQueryParams(['redirect' => $page])
+    Livewire::withHeaders(['Referer' => $page])
         ->test(Login::class)
         ->set('data.login', $user->name)
         ->set('data.password', 'correct-password')
@@ -134,10 +136,34 @@ it('returns to the protected page that required login', function () {
     attemptLogin($user->name, 'correct-password')->assertRedirect(route('dashboard.index'));
 });
 
-it('ignores redirects to other sites', function (string $redirect) {
+it('prefers the protected page over the page that linked to it', function () {
+    $referer = ['Referer' => route('tracker.main')];
+
+    $this->get(route('dashboard.index'), $referer)->assertRedirect('/login');
+    $this->get(route('login'), $referer)->assertOk()->assertSessionHas('url.intended', route('dashboard.index'));
+    $this->get(route('login'), $referer)->assertOk()->assertSessionHas('url.intended', route('dashboard.index'));
+});
+
+it('replaces an abandoned protected page with the page the login link was clicked on', function () {
+    $this->get(route('dashboard.index'))->assertRedirect('/login');
+    $this->get(route('tracker.main'))->assertOk();
+
+    $this->get(route('login'), ['Referer' => route('tracker.main')])
+        ->assertSessionHas('url.intended', route('tracker.main'));
+});
+
+it('does not return to the login or password pages', function (string $referer) {
+    $this->get(route('login'), ['Referer' => $referer])->assertOk()->assertSessionMissing('url.intended');
+})->with([
+    fn () => route('login'),
+    fn () => route('password.request'),
+    fn () => route('password.reset', ['token' => 'some-token', 'email' => 'user@example.com']),
+]);
+
+it('ignores referring pages on other sites', function (string $referer) {
     $user = User::factory()->create(['password' => Hash::make('correct-password')]);
 
-    Livewire::withQueryParams(['redirect' => $redirect])
+    Livewire::withHeaders(['Referer' => $referer])
         ->test(Login::class)
         ->set('data.login', $user->name)
         ->set('data.password', 'correct-password')

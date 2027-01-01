@@ -29,12 +29,26 @@ class Login extends Component implements HasSchemas
 
     public function mount(): void
     {
-        $redirect = request()->query('redirect');
-        if (is_string($redirect) && is_local_url($redirect) && !str_starts_with($redirect, route('login'))) {
-            redirect()->setIntendedUrl($redirect);
-        }
+        $this->rememberReferringPage();
 
         $this->form->fill();
+    }
+
+    /**
+     * Return to the page the login link was clicked on, unless a protected page sent the visitor here.
+     */
+    private function rememberReferringPage(): void
+    {
+        $intended = session('url.intended');
+        if ($intended !== null && in_array(session()->previousUrl(), [$intended, route('login')], true)) {
+            return;
+        }
+
+        $referer = request()->headers->get('referer', '');
+        $authPages = [route('login'), route('password.request'), url('/reset-password')];
+        if (is_local_url($referer) && !Str::startsWith($referer, $authPages)) {
+            redirect()->setIntendedUrl($referer);
+        }
     }
 
     public function form(Schema $schema): Schema

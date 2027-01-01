@@ -26,7 +26,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'currentlic' => App\Http\Middleware\CurrentLicense::class,
         ]);
-        $middleware->trustProxies(at: '*');
+        // The container's nginx already sets REMOTE_ADDR to the visitor's address. Reading X-Forwarded-For
+        // again would yield the Cloudflare edge address, which many visitors share.
+        $middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_PROTO);
         $middleware->throttleApi();
         $middleware->redirectGuestsTo('/login');
     })
