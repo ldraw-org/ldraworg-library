@@ -95,6 +95,17 @@ it('lists the lines, subfiles and missing files behind the issues', function () 
         ->assertSee('s/missing01.dat');
 });
 
+it('lists the lines behind a base part mismatch, if it has them', function () {
+    $part = partWithChecks([]);
+    $message = $part->check_messages()->create(['check' => PartWarning::WarningBasePartMismatch, 'text' => "first\nsecond"]);
+
+    $issue = (new StatusSummary($part->fresh()))->issues->first();
+    expect($issue['lines'])->toBe(['first', 'second'])->and($issue['linkText'])->toBe('View details');
+
+    $message->update(['text' => null]);
+    expect((new StatusSummary($part->fresh()))->issues->first()['linkText'])->toBeNull();
+});
+
 it('lets a user with the permission dismiss a warning and restore it', function () {
     $user = User::factory()->create();
     $user->givePermissionTo(Permission::PartWarningDismiss);

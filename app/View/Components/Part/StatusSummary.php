@@ -9,6 +9,7 @@ use App\Models\Part\Part;
 use App\Models\Vote;
 use App\Services\Check\Enums\CheckType;
 use App\Services\Check\Enums\PartAutomatedHold;
+use App\Services\Check\Enums\PartWarning;
 use Closure;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
@@ -157,6 +158,7 @@ class StatusSummary extends Component
                         'linkText' => 'View parents',
                         'url' => '#part-dependencies',
                     ],
+                    PartWarning::WarningBasePartMismatch => $this->detailLines($messages->firstWhere('check', $item['check'])->text),
                     default => $item['check']->isMultiLine()
                         ? ['linkText' => 'View details', 'lines' => $item['lines'], 'moreLines' => $item['moreLines']]
                         : [],
@@ -164,6 +166,12 @@ class StatusSummary extends Component
             ))
             ->values()
             ->all();
+    }
+
+    /** @return array{linkText?: string, lines?: list<string>} */
+    private function detailLines(?string $text): array
+    {
+        return blank($text) ? [] : ['linkText' => 'View details', 'lines' => explode("\n", $text)];
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Services\Check\Enums\PartWarning;
 use App\Services\Check\Traits\PartOnly;
 use App\Services\LDraw\PartSurfaceComparer;
 use App\Services\LDraw\SurfaceDifference;
+use App\Services\LDraw\SurfaceFace;
 use Illuminate\Support\Str;
 
 /**
@@ -50,6 +51,7 @@ class PatternMatchesBasePart extends BaseCheck
             PartWarning::WarningBasePartMismatch,
             value: $this->describe($difference),
             type: basename($base->filename),
+            text: $this->locate($difference),
         );
     }
 
@@ -72,9 +74,8 @@ class PatternMatchesBasePart extends BaseCheck
 
     private function describe(SurfaceDifference $difference): string
     {
-        $near = 'near ' . implode(' ', array_map(fn (float $value): string => (string) (round($value, 1) + 0.0), $difference->location));
         if ($difference->isMinor) {
-            return 'surfaces are up to ' . config('ldraw.check.surface_minor_distance') . " LDU apart {$near}";
+            return 'surfaces are up to ' . config('ldraw.check.surface_minor_distance') . ' LDU apart';
         }
 
         $areas = array_filter([
@@ -84,6 +85,21 @@ class PatternMatchesBasePart extends BaseCheck
 
         return collect($areas)
             ->map(fn (float $area, string $kind): string => max(0.1, round($area, 1)) . " square LDU {$kind}")
-            ->implode(', ') . ", largest difference {$near}";
+            ->implode(', ');
+    }
+
+    /**
+     * Where to look for the difference, one line for what is missing and one for what is extra.
+     */
+    private function locate(SurfaceDifference $difference): string
+    {
+        return collect([
+            'Largest area only the base part has' => $difference->missingFace,
+            'Largest area only this part has' => $difference->extraFace,
+        ])
+            ->filter()
+            ->map(fn (SurfaceFace $face, string $label): string => "{$label}: line {$face->line} of {$face->file}, "
+                . "at {$face->toLDraw()} in this part")
+            ->implode("\n");
     }
 }

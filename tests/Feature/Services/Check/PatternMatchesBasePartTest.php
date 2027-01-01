@@ -66,10 +66,39 @@ it('warns about a different surface', function (string $body, string $message) {
         ->toBe(["Geometry differs from base part 3004.dat: {$message}"]);
     expect($messages->hasHoldableIssues())->toBeFalse();
 })->with([
-    'missing area' => ['4 16 0 0 0 30 0 0 30 24 0 0 24 0', '240 square LDU missing, largest difference near 36.7 8 0'],
-    'extra area' => [PLAIN_FACE . "\n4 16 40 0 0 50 0 0 50 24 0 40 24 0", '240 square LDU extra, largest difference near 46.7 8 0'],
-    'moved surface' => ['4 16 0 0 1 40 0 1 40 24 1 0 24 1', '960 square LDU missing, 960 square LDU extra, largest difference near 26.7 8 0'],
-    'slightly moved surface' => ['4 16 0 0 0.05 40 0 0.05 40 24 0.05 0 24 0.05', 'surfaces are up to 0.1 LDU apart near 26.7 8 0'],
+    'missing area' => ['4 16 0 0 0 30 0 0 30 24 0 0 24 0', '240 square LDU missing'],
+    'extra area' => [PLAIN_FACE . "\n4 16 40 0 0 50 0 0 50 24 0 40 24 0", '240 square LDU extra'],
+    'moved surface' => ['4 16 0 0 1 40 0 1 40 24 1 0 24 1', '960 square LDU missing, 960 square LDU extra'],
+    'slightly moved surface' => ['4 16 0 0 0.05 40 0 0.05 40 24 0.05 0 24 0.05', 'surfaces are up to 0.1 LDU apart'],
+]);
+
+it('says which lines have the largest missing and extra areas', function () {
+    $header = "0 Brick  1 x  2\n0 Name: test.dat\n\n0 BFC CERTIFY CCW";
+    $subfile = geometryPart('parts/s/3004s01.dat', "0 // Small, then large\n4 16 0 0 0 1 0 0 1 1 0 0 1 0\n4 16 0 2 0 9 2 0 9 9 0 0 9 0", official: true, attributes: ['header' => $header]);
+    $base = geometryPart('parts/3004.dat', PLAIN_FACE . "\n1 16 0 0 30 1 0 0 0 1 0 0 0 1 s\\3004s01.dat", [$subfile], official: true);
+    $pattern = patternOf($base, PLAIN_FACE . "\n\n3 4 0 0 50 4.5 0 50 0 4 50", attributes: ['header' => $header]);
+
+    $message = app(PartChecker::class)->runSingle(PatternMatchesBasePart::class, $pattern)->first();
+
+    expect(explode("\n", $message->text))->toBe([
+        'Largest area only the base part has: line 8 of s\3004s01.dat, at 4 16 0 2 30 9 2 30 9 9 30 0 9 30 in this part',
+        'Largest area only this part has: line 8 of 3004p01.dat, at 3 16 0 0 50 4.5 0 50 0 4 50 in this part',
+    ]);
+    expect(explode("\r\n", $pattern->get())[7])->toBe('3 4 0 0 50 4.5 0 50 0 4 50')
+        ->and(explode("\r\n", $subfile->get())[7])->toBe('4 16 0 2 0 9 2 0 9 9 0 0 9 0');
+});
+
+it('drops the point from stored warnings', function (string $stored, string $expected) {
+    $message = Part::factory()->unofficial()->createQuietly()->check_messages()
+        ->create(['check' => PartWarning::WarningBasePartMismatch, 'value' => $stored]);
+
+    (require database_path('migrations/2026_12_31_120000_drop_point_from_base_part_mismatch_warnings.php'))->up();
+
+    expect($message->fresh()->value)->toBe($expected);
+})->with([
+    'areas' => ['576 square LDU missing, 2.5 square LDU extra, largest difference near -11.4 14 10', '576 square LDU missing, 2.5 square LDU extra'],
+    'minor' => ['surfaces are up to 0.1 LDU apart near -8.8 0.2 9.3', 'surfaces are up to 0.1 LDU apart'],
+    'already without one' => ['576 square LDU missing', '576 square LDU missing'],
 ]);
 
 it('resolves nested, transformed subfiles', function () {

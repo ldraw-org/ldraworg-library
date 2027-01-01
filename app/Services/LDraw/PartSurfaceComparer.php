@@ -14,7 +14,7 @@ use App\Models\Part\Part;
  * @phpstan-type Point array{float, float, float}
  * @phpstan-type Matrix list<float> x, y, z, a to i as in a type 1 line
  * @phpstan-type Reference array{name: string, matrix: Matrix}
- * @phpstan-type Contents array{references: list<Reference>, polygons: list<string>} polygons are packed
+ * @phpstan-type Contents array{references: list<Reference>, polygons: array<int, string>} polygons are packed, by line number in the body
  */
 class PartSurfaceComparer
 {
@@ -28,11 +28,17 @@ class PartSurfaceComparer
     /** Comparisons between polygons, for each distance, above which comparing would take too long */
     private const MAX_STEPS = 20_000_000;
 
+    /** Furthest, in LDU, a piece may be from the polygon it was cut from, which may be slightly bent */
+    private const SOURCE_DISTANCE = 0.003;
+
     private float $matchDistance;
     private float $minorDistance;
 
     /** @var array<string, string> name as referenced => body */
     private array $bodies = [];
+
+    /** @var array<string, int> name as referenced => lines before the body */
+    private array $headerLines = [];
 
     /** @var array<string, Contents|null> */
     private array $contents = [];
@@ -79,14 +85,20 @@ class PartSurfaceComparer
             if ($extra['largest'] === null && $missing['largest'] === null) {
                 return $difference === null
                     ? new SurfaceDifference()
-                    : new SurfaceDifference($difference->missingArea, $difference->extraArea, $difference->location, true);
+                    : new SurfaceDifference(
+                        $difference->missingArea,
+                        $difference->extraArea,
+                        $difference->missingFace,
+                        $difference->extraFace,
+                        true
+                    );
             }
 
-            $largest = $missing['largestArea'] >= $extra['largestArea'] ? $missing['largest'] : $extra['largest'];
             $difference = new SurfaceDifference(
                 $missing['area'],
                 $extra['area'],
-                array_map(fn (int $axis): float => array_sum(array_column($largest, $axis)) / count($largest), [0, 1, 2]),
+                $this->faceOf($missing['largest'], $base, $baseContents),
+                $this->faceOf($extra['largest'], $part, $partContents),
             );
         }
 
@@ -115,7 +127,7 @@ class PartSurfaceComparer
         // Shared polygons can still cover the rest, where polygons overlap
         $surface = $this->surfaceOf($pieces);
         unset($pieces);
-        $pieces = $surface->outside($this->allPolygons($otherContents), $distance, $steps);
+        $pieces = $surface->outside($this->allPolygons($otherContents, ''), $distance, $steps);
         if ($pieces === null) {
             return null;
         }
@@ -133,7 +145,42 @@ class PartSurfaceComparer
     }
 
     /**
-     * @param list<array{points: list<Point>, area: float}> $pieces
+     * The line of the part or its subfiles that the piece of its surface was cut from.
+     *
+     * @param list<Point>|null $piece
+     * @param Contents $contents
+     */
+    private function faceOf(?array $piece, Part $part, array $contents): ?SurfaceFace
+    {
+        if ($piece === null) {
+            return null;
+        }
+
+        $surface = $this->surfaceOf([['points' => $piece]]);
+        $name = Part::missingName($part->filename);
+        $steps = self::MAX_STEPS;
+        foreach ($this->allPolygons($contents, $name) as $source => $polygon) {
+            if ($surface->outside([$polygon], self::SOURCE_DISTANCE, $steps) === []) {
+                [$file, $line] = $source;
+                $headerLines = $file === $name ? $this->countHeaderLines($part) : $this->headerLines[$file];
+
+                return new SurfaceFace(str_replace('/', '\\', $file), $headerLines + $line, $polygon);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The lines Part::get() puts before the body.
+     */
+    private function countHeaderLines(Part $part): int
+    {
+        return substr_count(rtrim($part->header), "\n") + 2;
+    }
+
+    /**
+     * @param list<array{points: list<Point>}> $pieces
      */
     private function surfaceOf(array $pieces): Surface
     {
@@ -153,16 +200,17 @@ class PartSurfaceComparer
      *
      * @param Contents $contents
      * @param Matrix|null $matrix
-     * @return iterable<list<Point>>
+     * @return iterable<array{string, int}, list<Point>> by file name and line number in the body
      */
-    private function allPolygons(array $contents, ?array $matrix = null): iterable
+    private function allPolygons(array $contents, string $name, ?array $matrix = null): iterable
     {
-        foreach ($contents['polygons'] as $polygon) {
-            yield $matrix === null ? $this->unpack($polygon) : $this->transformPolygon($matrix, $this->unpack($polygon));
+        foreach ($contents['polygons'] as $line => $polygon) {
+            yield [$name, $line] => $matrix === null ? $this->unpack($polygon) : $this->transformPolygon($matrix, $this->unpack($polygon));
         }
         foreach ($contents['references'] as $reference) {
             yield from $this->allPolygons(
                 $this->subfile($reference['name']),
+                $reference['name'],
                 $matrix === null ? $reference['matrix'] : $this->multiply($matrix, $reference['matrix'])
             );
         }
@@ -314,8 +362,10 @@ class PartSurfaceComparer
     {
         $this->contents = [];
         $this->heights = [];
-        $this->bodies = Part::query()
-            ->select(['id', 'filename'])
+        $this->bodies = [];
+        $this->headerLines = [];
+        Part::query()
+            ->select(['id', 'filename', 'header'])
             ->with('body')
             ->whereIn('id', Part::idsUsedBy(Part::whereKey([$part->id, $base->id])))
             ->whereIn('type', PartType::datFormat())
@@ -325,8 +375,11 @@ class PartSurfaceComparer
                 fn ($query) => $query->official()
             )
             ->get()
-            ->mapWithKeys(fn (Part $subfile): array => [Part::missingName($subfile->filename) => $subfile->body->body])
-            ->all();
+            ->each(function (Part $subfile): void {
+                $name = Part::missingName($subfile->filename);
+                $this->bodies[$name] = $subfile->body->body;
+                $this->headerLines[$name] = $this->countHeaderLines($subfile);
+            });
     }
 
     /**
@@ -350,7 +403,7 @@ class PartSurfaceComparer
     {
         $references = [];
         $polygons = [];
-        foreach (explode("\n", $body) as $line) {
+        foreach (explode("\n", $body) as $index => $line) {
             $line = trim($line);
             $type = $line[0] ?? '';
             if ($type !== '1' && $type !== '3' && $type !== '4') {
@@ -366,7 +419,7 @@ class PartSurfaceComparer
                     ];
                 }
             } elseif (count($values) >= 2 + 3 * (int) $type) {
-                $polygons[] = pack('d*', ...array_map(floatval(...), array_slice($values, 2, 3 * (int) $type)));
+                $polygons[$index + 1] = pack('d*', ...array_map(floatval(...), array_slice($values, 2, 3 * (int) $type)));
             }
         }
 
