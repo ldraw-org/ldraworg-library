@@ -25,18 +25,18 @@ class SetPbg
     ) {
     }
 
-    public function pbg(string $setNumber, bool $addIfMissing = false, bool $includeSpares = true): string|false
+    public function pbg(string $setNumber, bool $addIfMissing = false, bool $includeSpares = true, bool $useApi = true): string|false
     {
-        $set = $this->setWriter->findFromSetNumber($setNumber, $addIfMissing);
+        $set = $this->setWriter->findFromSetNumber($setNumber, $addIfMissing, $useApi);
 
         if ($set === null) {
-            $this->messages->add('errors', 'Set Not Found');
+            $this->messages->add('errors', $useApi ? 'Set Not Found' : 'Set Not Found. Log in to look it up at Rebrickable.');
             return false;
         }
 
         // Only a never synced set needs Rebrickable, and a newly created one has already had its attempt
         $partsAvailable = $set->refreshed_at !== null
-            || (! $set->wasRecentlyCreated && $this->setWriter->syncParts($set));
+            || (! $set->wasRecentlyCreated && $this->setWriter->syncParts($set, $useApi));
 
         if (! $partsAvailable) {
             $this->messages->add('errors', 'Unable to load the set parts from Rebrickable');

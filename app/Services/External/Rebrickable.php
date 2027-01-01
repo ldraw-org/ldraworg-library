@@ -159,7 +159,7 @@ class Rebrickable
             "rebrickable_set_parts_{$setnumber}",
             3600,
             fn () => $this->makeApiCall(
-                "{$this->apiUrl}/sets/{$setnumber}/parts/?inc_minifig_parts=1&inc_part_details=1&inc_color_details=0",
+                "{$this->setUrl($setnumber)}parts/?inc_minifig_parts=1&inc_part_details=1&inc_color_details=0",
                 throwOnFailure: true
             )
         );
@@ -170,8 +170,17 @@ class Rebrickable
         return Cache::remember(
             "rebrickable_set_{$setnumber}",
             86400,
-            fn () => $this->makeApiCall("{$this->apiUrl}/sets/{$setnumber}/")
+            fn () => $this->makeApiCall($this->setUrl($setnumber))
         );
+    }
+
+    /**
+     * Set numbers can be typed by users. Unencoded, a "#" or "?" would cut the URL down to the list of
+     * every set, which makeApiCall() would then page through.
+     */
+    protected function setUrl(string $setnumber): string
+    {
+        return "{$this->apiUrl}/sets/" . rawurlencode($setnumber) . '/';
     }
 
     public function getTheme(int $themeid): Collection

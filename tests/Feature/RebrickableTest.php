@@ -173,3 +173,20 @@ it('throws rather than returning a partial set parts list when a request fails',
     expect(fn () => (new Rebrickable())->getSetParts('1234-1'))
         ->toThrow(\App\Services\External\RebrickableRequestFailed::class);
 });
+
+it('encodes the set number so it cannot turn into a request for every set', function (string $setNumber, string $encoded) {
+    Cache::flush();
+
+    Http::fake(['*' => Http::response(['detail' => 'Not found.'], 404)]);
+
+    expect((new Rebrickable())->getSet($setNumber))->toBeEmpty()
+        ->and(fn () => (new Rebrickable())->getSetParts($setNumber))
+        ->toThrow(\App\Services\External\RebrickableRequestFailed::class);
+
+    $urls = Http::recorded()->map(fn (array $pair) => $pair[0]->url())->all();
+    expect($urls[0])->toBe("https://rebrickable.com/api/v3/lego/sets/{$encoded}/")
+        ->and($urls[1])->toStartWith("https://rebrickable.com/api/v3/lego/sets/{$encoded}/parts/?");
+})->with([
+    'fragment' => ['#10349-1', '%2310349-1'],
+    'query' => ['?10349-1', '%3F10349-1'],
+]);

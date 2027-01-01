@@ -58,9 +58,12 @@ class SetSelect
 
     /**
      * The set number with Rebrickable's "-1" for the first set with a number when it has no qualifier.
+     * Surrounding spaces and a leading "#", as in "#10349", are dropped.
      */
     public static function withSetVersion(string $number): string
     {
+        $number = ltrim(trim($number), '# ');
+
         return preg_match('~-\d+$~', $number) ? $number : "{$number}-1";
     }
 }

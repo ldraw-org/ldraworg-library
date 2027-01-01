@@ -3,13 +3,14 @@
 namespace App\Livewire;
 
 use Filament\Schemas\Schema;
+use App\Filament\Forms\Components\SetSelect;
 use App\Services\Support\SetPbg;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Illuminate\Contracts\View\View;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -53,12 +54,10 @@ class PbgGenerator extends Component implements HasSchemas
     public function makePbg(): void
     {
         $data = $this->form->getState();
-        $set = $data['set-number'];
-        if (! Str::isMatch('/-\d+$/', $set)) {
-            $set .= '-1';
-        }
+        $set = SetSelect::withSetVersion($data['set-number']);
         $set_pbg = app(SetPbg::class);
-        $this->pbg = $set_pbg->pbg($set, true, $data['include-extra-parts']) ?: null;
+        // Guests only get sets from the Rebrickable downloads, so they can't use up the API's rate limit
+        $this->pbg = $set_pbg->pbg($set, true, $data['include-extra-parts'], useApi: Auth::check()) ?: null;
         $this->hasMessages = $set_pbg->messages->isNotEmpty();
         $this->hasErrors = $set_pbg->messages->has('errors');
         $this->errors = $set_pbg->messages->get('errors');
