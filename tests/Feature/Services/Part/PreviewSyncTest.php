@@ -2,6 +2,7 @@
 
 use App\Enums\PreviewRotation;
 use App\Jobs\GeneratePartImage;
+use App\Jobs\UpdateZip;
 use App\Models\Part\Part;
 use App\Services\Part\PreviewSync;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -20,6 +21,16 @@ it('regenerates the header and queues a new image when the preview changes', fun
         ->has_minor_edit->toBeTrue()
         ->header->toContain(PreviewRotation::Y180->ldrawString());
     Queue::assertPushed(GeneratePartImage::class);
+    Queue::assertNotPushed(UpdateZip::class);
+});
+
+it('updates the unofficial zip when the preview of an unofficial part changes', function () {
+    Queue::fake();
+    $part = Part::factory()->unofficial()->create();
+
+    app(PreviewSync::class)->updatePartPreview($part, PreviewRotation::Y180);
+
+    Queue::assertPushed(UpdateZip::class, 1);
 });
 
 it('treats a missing preview as the default preview', function () {

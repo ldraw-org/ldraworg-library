@@ -55,7 +55,7 @@ class PartDownloadController extends Controller
             }
             $last_change = $part->lastChange();
             if ($part->lastChange() <= $if_mod_since) {
-                return response(null, 304)->header('Last-Modified', $last_change->format('r'));
+                return response(null, 304)->header('Last-Modified', $last_change->toRfc7231String());
             } else {
                 return response()->streamDownload(
                     function () use ($part) {
@@ -64,7 +64,7 @@ class PartDownloadController extends Controller
                     basename($part->filename),
                     [
                     'Content-Type' => $part->isTexmap() ? 'image/png' : 'text/plain',
-                    'Last-Modified' => $last_change->format('r')
+                    'Last-Modified' => $last_change->toRfc7231String()
                 ]
                 );
             }

@@ -7,6 +7,7 @@ use App\Enums\VoteType;
 use App\Filament\Actions\EditHeaderAction;
 use App\Filament\Actions\EditNumberAction;
 use App\Filament\Actions\EditPreviewAction;
+use App\Jobs\UpdateZip;
 use App\Services\Check\Enums\PartWarning;
 use App\Services\Part\GenerateHeader;
 use App\Services\Part\ImageGenerator;
@@ -224,8 +225,11 @@ class Show extends Component implements HasSchemas, HasActions
     {
         return $this->buttonAction('regenerateHeader')
             ->action(function () {
-                app(GenerateHeader::class)->updatePartHeader($this->part);
+                $isHeaderChanged = app(GenerateHeader::class)->updatePartHeader($this->part);
                 $this->part->save();
+                if ($isHeaderChanged && $this->part->isUnofficial()) {
+                    UpdateZip::dispatch($this->part->withoutRelations());
+                }
                 $this->sendFilamentNotification('Part header regenerated');
             })
             ->icon(LibraryIcon::HeaderRefresh)

@@ -2,6 +2,7 @@
 
 namespace App\Services\Part;
 
+use App\Jobs\UpdateZip;
 use App\Models\Part\Part;
 use App\Models\Part\PartKeyword;
 use App\Models\RebrickablePart;
@@ -30,10 +31,15 @@ class RebrickableSync
     ) {
     }
 
-    public function syncRebrickablePart(Part $part, bool $updateOfficial = false): void
+    /**
+     * Leaves updating the unofficial zip to the caller, which may sync many parts.
+     *
+     * @return bool whether the part's file in the unofficial zip is now out of date
+     */
+    public function syncRebrickablePart(Part $part, bool $updateOfficial = false): bool
     {
         if (! $part->canSetRebrickablePart()) {
-            return;
+            return false;
         }
 
         $found = $this->findInDownloads($part);
@@ -44,7 +50,8 @@ class RebrickableSync
             $this->markColourCombination($part);
             $this->updateSetKeywords($part);
         }
-        $this->generateHeader->updatePartHeader($part);
+
+        return $this->generateHeader->updatePartHeader($part) && $part->isUnofficial();
     }
 
     /**
@@ -127,7 +134,9 @@ class RebrickableSync
         $part->setExternalSiteKeywords(updateOfficial: true);
         $this->markColourCombination($part);
         $this->updateSetKeywords($part);
-        $this->generateHeader->updatePartHeader($part);
+        if ($this->generateHeader->updatePartHeader($part) && $part->isUnofficial()) {
+            UpdateZip::dispatch($part->withoutRelations());
+        }
     }
 
     /**

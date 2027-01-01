@@ -2,6 +2,7 @@
 
 use App\Enums\PartCategory;
 use App\Enums\PartType;
+use App\Jobs\RebuildUnofficialZip;
 use App\Jobs\SyncRebrickableData;
 use App\Jobs\UpdateRebrickable;
 use App\Models\LdrawColour;
@@ -40,6 +41,7 @@ function rebrickableDump(): array
 }
 
 beforeEach(function () {
+    Queue::fake([RebuildUnofficialZip::class]);
     Cache::flush();
     Storage::fake();
     Http::preventStrayRequests();
@@ -89,7 +91,7 @@ it('resyncs from the CSVs on disk without downloading', function () {
 });
 
 it('finishes the lookups for parts still without a Rebrickable part before the job ends', function () {
-    Queue::fake([UpdateRebrickable::class]);
+    Queue::fake([UpdateRebrickable::class, RebuildUnofficialZip::class]);
     fakeRebrickableCsv(rebrickableDump());
     $unlinked = Part::factory()->unofficial()->createQuietly([
         'filename' => 'parts/99999.dat',

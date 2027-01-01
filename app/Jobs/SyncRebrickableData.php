@@ -83,11 +83,17 @@ class SyncRebrickableData implements ShouldQueue, ShouldBeUnique
         // Unofficial parts still without a Rebrickable part, mostly stickers that get a local sheet. Done here
         // rather than queued, so every link, keyword and header change is in place when the job finishes
         // and a release chained after the sync never runs alongside it.
+        $isZipOutdated = false;
         Part::unofficial()
             ->canHaveRebrickablePart()
             ->doesntHave('rebrickable_part')
             ->lazyById(self::UNLINKED_CHUNK)
-            ->each(fn (Part $part) => $rebrickableSync->syncRebrickablePart($part));
+            ->each(function (Part $part) use ($rebrickableSync, &$isZipOutdated): void {
+                $isZipOutdated = $rebrickableSync->syncRebrickablePart($part) || $isZipOutdated;
+            });
+        if ($isZipOutdated) {
+            RebuildUnofficialZip::dispatch();
+        }
 
         $setsUpdated = $setMetadata->handle();
 

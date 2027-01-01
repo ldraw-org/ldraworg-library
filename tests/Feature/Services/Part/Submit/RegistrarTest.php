@@ -110,7 +110,9 @@ it('keeps a submission whose finalizing fails and finishes it from the queue', f
         ->comment->toBe('A comment');
 
     app()->forgetInstance(Finalizer::class);
+    Queue::assertPushed(UpdateZip::class, 1);
     Queue::pushed(FinalizeParts::class)->sole()->handle(app(Finalizer::class));
+    Queue::assertPushed(UpdateZip::class, 2);
 
     expect($hasSetKeywordMessage())->toBeTrue();
     Queue::assertPushed(GeneratePartImage::class);

@@ -4,6 +4,7 @@ namespace App\Services\Part;
 
 use App\Enums\PreviewRotation;
 use App\Jobs\GeneratePartImage;
+use App\Jobs\UpdateZip;
 use App\Models\Part\Part;
 
 class PreviewSync
@@ -25,5 +26,8 @@ class PreviewSync
         $this->generateHeader->updatePartHeader($part);
         $part->save();
         GeneratePartImage::dispatch($part->withoutRelations());
+        if ($part->isUnofficial()) {
+            UpdateZip::dispatch($part->withoutRelations());
+        }
     }
 }

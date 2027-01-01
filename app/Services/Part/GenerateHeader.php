@@ -12,11 +12,19 @@ use Illuminate\Support\Str;
 
 class GenerateHeader
 {
-    public function updatePartHeader(Part $part): void
+    /**
+     * Regenerates the part's header and saves the part.
+     *
+     * @return bool whether the header changed
+     */
+    public function updatePartHeader(Part $part): bool
     {
         $part->load(['user', 'history', 'keywords', 'release']);
+        $oldHeader = $part->header;
         $part->header = $this->generateHeaderString($part);
         $part->setSearchText();
+
+        return $part->header !== $oldHeader;
     }
 
     public function generateHeaderString(Part $part): string

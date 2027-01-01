@@ -2,6 +2,7 @@
 
 namespace App\Services\Part;
 
+use App\Jobs\RebuildUnofficialZip;
 use App\Models\Part\Part;
 use App\Models\RebrickablePart;
 
@@ -27,15 +28,20 @@ class RelinkRebrickableParts
     {
         $changed = array_flip($changedRebrickablePartIds);
         $count = 0;
+        $isZipOutdated = false;
 
         Part::canHaveRebrickablePart()
             ->with(['rebrickable_parts', 'keywords'])
             ->lazyById(self::CHUNK)
             ->filter(fn (Part $part) => $part->canSetRebrickablePart() && $this->needsSync($part, $changed))
-            ->each(function (Part $part) use (&$count) {
-                $this->rebrickableSync->syncRebrickablePart($part, updateOfficial: true);
+            ->each(function (Part $part) use (&$count, &$isZipOutdated) {
+                $isZipOutdated = $this->rebrickableSync->syncRebrickablePart($part, updateOfficial: true) || $isZipOutdated;
                 $count++;
             });
+
+        if ($isZipOutdated) {
+            RebuildUnofficialZip::dispatch();
+        }
 
         return $count;
     }

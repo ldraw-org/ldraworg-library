@@ -32,7 +32,13 @@ class UpdateRebrickable implements ShouldQueue
 
     public function handle(RebrickableSync $partRebrickableService): void
     {
-        $this->parts
-            ->each(fn (Part $part) => $partRebrickableService->syncRebrickablePart($part, $this->updateOfficial));
+        $outdatedInZip = $this->parts
+            ->filter(fn (Part $part): bool => $partRebrickableService->syncRebrickablePart($part, $this->updateOfficial));
+
+        if ($outdatedInZip->count() === 1) {
+            UpdateZip::dispatch($outdatedInZip->first()->withoutRelations());
+        } elseif ($outdatedInZip->isNotEmpty()) {
+            RebuildUnofficialZip::dispatch();
+        }
     }
 }

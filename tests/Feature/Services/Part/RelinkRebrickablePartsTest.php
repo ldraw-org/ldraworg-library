@@ -2,17 +2,22 @@
 
 use App\Enums\PartCategory;
 use App\Enums\PartType;
+use App\Jobs\RebuildUnofficialZip;
+use App\Jobs\UpdateRebrickable;
+use App\Jobs\UpdateZip;
 use App\Models\Part\Part;
 use App\Models\RebrickablePart;
 use App\Services\Part\RebrickableSync;
 use App\Services\Part\RelinkRebrickableParts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
     Http::preventStrayRequests();
+    Queue::fake([RebuildUnofficialZip::class, UpdateZip::class]);
 });
 
 function relinkPart(string $number, ?RebrickablePart $linked = null, bool $official = true, PartCategory $category = PartCategory::Minifig, bool $manual = false): Part
@@ -358,4 +363,36 @@ it('ignores the sets of a plain Rebrickable part shared by several patterns', fu
     app(RelinkRebrickableParts::class)->handle([$door->id]);
 
     expect(setKeywordsOf($part))->toBe([]);
+});
+
+it('rebuilds the unofficial zip once after relinking several unofficial parts', function () {
+    foreach (['11001', '11002'] as $number) {
+        RebrickablePart::create(['number' => "{$number}pr0001", 'name' => 'Part', 'ldraw' => [$number]]);
+        relinkPart($number, official: false);
+    }
+
+    app(RelinkRebrickableParts::class)->handle([]);
+
+    Queue::assertPushed(RebuildUnofficialZip::class, 1);
+    Queue::assertNotPushed(UpdateZip::class);
+});
+
+it('leaves the unofficial zip alone when only official parts are relinked', function () {
+    RebrickablePart::create(['number' => '11001pr0001', 'name' => 'Part', 'ldraw' => ['11001']]);
+    relinkPart('11001');
+
+    app(RelinkRebrickableParts::class)->handle([]);
+
+    Queue::assertNotPushed(RebuildUnofficialZip::class);
+});
+
+it('updates only the part in the unofficial zip when one part is synced, and only if its header changes', function () {
+    RebrickablePart::create(['number' => '11001pr0001', 'name' => 'Part', 'ldraw' => ['11001']]);
+    $part = relinkPart('11001', official: false);
+
+    UpdateRebrickable::dispatchSync($part->fresh());
+    UpdateRebrickable::dispatchSync($part->fresh());
+
+    Queue::assertPushed(UpdateZip::class, 1);
+    Queue::assertNotPushed(RebuildUnofficialZip::class);
 });

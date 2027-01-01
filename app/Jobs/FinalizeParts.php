@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Collections\PartCollection;
+use App\Models\Part\Part;
 use App\Services\Part\Finalizer;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -34,5 +35,10 @@ class FinalizeParts implements ShouldQueue
     public function handle(Finalizer $finalizer): void
     {
         $finalizer->handle($this->parts);
+
+        // The zip was updated after the failed attempt, before these headers were regenerated
+        $this->parts
+            ->filter(fn (Part $part): bool => $part->isUnofficial())
+            ->each(fn (Part $part) => UpdateZip::dispatch($part->withoutRelations()));
     }
 }
