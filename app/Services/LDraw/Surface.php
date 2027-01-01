@@ -27,6 +27,9 @@ class Surface
     /** @var list<Face> */
     private array $faces = [];
 
+    /** @var list<int> face => key of the polygon it is from */
+    private array $polygonKeys = [];
+
     /** @var array<int, list<int>> cell => faces */
     private array $grid = [];
 
@@ -42,12 +45,15 @@ class Surface
     private int $columns = 1;
 
     /**
-     * @param iterable<list<Point>> $polygons
+     * @param iterable<int, list<Point>> $polygons
      */
     public function __construct(iterable $polygons)
     {
-        foreach ($polygons as $points) {
-            array_push($this->faces, ...$this->facesOf($points));
+        foreach ($polygons as $key => $points) {
+            foreach ($this->facesOf($points) as $face) {
+                $this->faces[] = $face;
+                $this->polygonKeys[] = $key;
+            }
         }
 
         $this->buildGrid();
@@ -61,7 +67,8 @@ class Surface
      *
      * @param iterable<list<Point>> $polygons
      * @param int $steps the comparisons still allowed, reduced by the number made
-     * @return list<array{points: list<Point>, area: float}>|null null when the steps ran out
+     * @return list<array{polygon: int, points: list<Point>, area: float}>|null each with the key of the polygon
+     *     it is from; null when the steps ran out
      */
     public function outside(iterable $polygons, float $tolerance, int &$steps): ?array
     {
@@ -111,6 +118,7 @@ class Surface
                 [$area, $width] = $this->areaAndWidth($piece);
                 if ($width > $tolerance) {
                     $outside[] = [
+                        'polygon' => $this->polygonKeys[$id],
                         'points' => array_map(
                             fn (array $p): array => [
                                 $origin[0] + $p[0] * $across[0] + $p[1] * $up[0],

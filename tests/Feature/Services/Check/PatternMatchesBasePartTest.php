@@ -72,7 +72,7 @@ it('warns about a different surface', function (string $body, string $message) {
     'slightly moved surface' => ['4 16 0 0 0.05 40 0 0.05 40 24 0.05 0 24 0.05', 'surfaces are up to 0.1 LDU apart'],
 ]);
 
-it('says which lines have the largest missing and extra areas', function () {
+it('lists the files that differ with the line of the largest face in each', function () {
     $header = "0 Brick  1 x  2\n0 Name: test.dat\n\n0 BFC CERTIFY CCW";
     $subfile = geometryPart('parts/s/3004s01.dat', "0 // Small, then large\n4 16 0 0 0 1 0 0 1 1 0 0 1 0\n4 16 0 2 0 9 2 0 9 9 0 0 9 0", official: true, attributes: ['header' => $header]);
     $base = geometryPart('parts/3004.dat', PLAIN_FACE . "\n1 16 0 0 30 1 0 0 0 1 0 0 0 1 s\\3004s01.dat", [$subfile], official: true);
@@ -81,11 +81,30 @@ it('says which lines have the largest missing and extra areas', function () {
     $message = app(PartChecker::class)->runSingle(PatternMatchesBasePart::class, $pattern)->first();
 
     expect(explode("\n", $message->text))->toBe([
-        'Largest area only the base part has: line 8 of s\3004s01.dat, at 4 16 0 2 30 9 2 30 9 9 30 0 9 30 in this part',
-        'Largest area only this part has: line 8 of 3004p01.dat, at 3 16 0 0 50 4.5 0 50 0 4 50 in this part',
+        'Only in the base part: 64 square LDU in s\3004s01.dat, largest from line 8, placed at 4 16 0 2 30 9 2 30 9 9 30 0 9 30',
+        'Only in this part: 9 square LDU in 3004p01.dat, largest from line 8, placed at 3 16 0 0 50 4.5 0 50 0 4 50',
     ]);
     expect(explode("\r\n", $pattern->get())[7])->toBe('3 4 0 0 50 4.5 0 50 0 4 50')
         ->and(explode("\r\n", $subfile->get())[7])->toBe('4 16 0 2 0 9 2 0 9 9 0 0 9 0');
+});
+
+it('names the files that use a primitive rather than the primitive', function () {
+    $primitive = geometryPart('p/rect.dat', '4 16 0 0 0 1 0 0 1 1 0 0 1 0', official: true, attributes: ['type' => PartType::Primitive]);
+    $nested = geometryPart('p/box.dat', '1 16 0 0 0 1 0 0 0 1 0 0 0 1 rect.dat', [$primitive], official: true, attributes: ['type' => PartType::Primitive]);
+    $subpart = geometryPart('parts/s/3004p01a.dat', "0 // Comment\n1 16 0 0 50 3 0 0 0 3 0 0 0 1 box.dat", [$nested]);
+    $pattern = patternOf(
+        geometryPart('parts/3004.dat', PLAIN_FACE, official: true),
+        PLAIN_FACE . "\n1 16 0 0 60 2 0 0 0 2 0 0 0 1 rect.dat\n1 16 0 0 0 1 0 0 0 1 0 0 0 1 s\\3004p01a.dat",
+        [$subpart, $primitive]
+    );
+
+    $message = app(PartChecker::class)->runSingle(PatternMatchesBasePart::class, $pattern)->first();
+
+    // An empty header and a blank line come before the body
+    expect(explode("\n", $message->text))->toBe([
+        'Only in this part: 9 square LDU in s\3004p01a.dat, largest from line 4, placed at 4 16 0 0 50 3 0 50 3 3 50 0 3 50',
+        'Only in this part: 4 square LDU in 3004p01.dat, largest from line 4, placed at 4 16 0 0 60 2 0 60 2 2 60 0 2 60',
+    ]);
 });
 
 it('drops the point from stored warnings', function (string $stored, string $expected) {

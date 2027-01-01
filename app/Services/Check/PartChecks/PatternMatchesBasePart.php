@@ -10,7 +10,7 @@ use App\Services\Check\Enums\PartWarning;
 use App\Services\Check\Traits\PartOnly;
 use App\Services\LDraw\PartSurfaceComparer;
 use App\Services\LDraw\SurfaceDifference;
-use App\Services\LDraw\SurfaceFace;
+use App\Services\LDraw\SurfaceFileDifference;
 use Illuminate\Support\Str;
 
 /**
@@ -20,6 +20,9 @@ use Illuminate\Support\Str;
 class PatternMatchesBasePart extends BaseCheck
 {
     use PartOnly;
+
+    /** Files listed for each of what is missing and what is extra */
+    private const MAX_FILES = 10;
 
     public function __construct(
         protected PartSurfaceComparer $comparer,
@@ -51,7 +54,10 @@ class PatternMatchesBasePart extends BaseCheck
             PartWarning::WarningBasePartMismatch,
             value: $this->describe($difference),
             type: basename($base->filename),
-            text: $this->locate($difference),
+            text: implode("\n", [
+                ...$this->locate($difference->missing, 'Only in the base part'),
+                ...$this->locate($difference->extra, 'Only in this part'),
+            ]),
         );
     }
 
@@ -78,28 +84,32 @@ class PatternMatchesBasePart extends BaseCheck
             return 'surfaces are up to ' . config('ldraw.check.surface_minor_distance') . ' LDU apart';
         }
 
-        $areas = array_filter([
-            'missing' => $difference->missingArea,
-            'extra' => $difference->extraArea,
-        ]);
-
-        return collect($areas)
-            ->map(fn (float $area, string $kind): string => max(0.1, round($area, 1)) . " square LDU {$kind}")
+        return collect(['missing' => $difference->missing, 'extra' => $difference->extra])
+            ->filter()
+            ->map(fn (array $files, string $kind): string => $this->formatArea(array_sum(array_column($files, 'area'))) . " {$kind}")
             ->implode(', ');
     }
 
     /**
-     * Where to look for the difference, one line for what is missing and one for what is extra.
+     * The parts and subparts to look at, one line each with the largest face that differs.
+     *
+     * @param list<SurfaceFileDifference> $files
+     * @return list<string>
      */
-    private function locate(SurfaceDifference $difference): string
+    private function locate(array $files, string $label): array
     {
-        return collect([
-            'Largest area only the base part has' => $difference->missingFace,
-            'Largest area only this part has' => $difference->extraFace,
-        ])
-            ->filter()
-            ->map(fn (SurfaceFace $face, string $label): string => "{$label}: line {$face->line} of {$face->file}, "
-                . "at {$face->toLDraw()} in this part")
-            ->implode("\n");
+        $lines = array_map(
+            fn (SurfaceFileDifference $file): string => "{$label}: {$this->formatArea($file->area)} in {$file->file}, "
+                . "largest from line {$file->line}, placed at {$file->face()}",
+            array_slice($files, 0, self::MAX_FILES)
+        );
+        $more = count($files) - count($lines);
+
+        return $more > 0 ? [...$lines, "{$label}: …and {$more} more " . Str::plural('file', $more)] : $lines;
+    }
+
+    private function formatArea(float $area): string
+    {
+        return max(0.1, round($area, 1)) . ' square LDU';
     }
 }

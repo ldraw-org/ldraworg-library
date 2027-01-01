@@ -8,23 +8,19 @@ namespace App\Services\LDraw;
 final readonly class SurfaceDifference
 {
     /**
-     * @param float $missingArea area, in square LDU, only the base part has
-     * @param float $extraArea area, in square LDU, only the part has
-     * @param SurfaceFace|null $missingFace the base part's face with the largest area missing
-     * @param SurfaceFace|null $extraFace the part's face with the largest extra area
+     * @param list<SurfaceFileDifference> $missing what only the base part has, by file, largest area first
+     * @param list<SurfaceFileDifference> $extra what only the part has, by file, largest area first
      * @param bool $isMinor whether the surfaces match within the minor distance
      */
     public function __construct(
-        public float $missingArea = 0.0,
-        public float $extraArea = 0.0,
-        public ?SurfaceFace $missingFace = null,
-        public ?SurfaceFace $extraFace = null,
+        public array $missing = [],
+        public array $extra = [],
         public bool $isMinor = false,
     ) {
     }
 
     public function isEmpty(): bool
     {
-        return $this->missingArea === 0.0 && $this->extraArea === 0.0;
+        return $this->missing === [] && $this->extra === [];
     }
 }
